@@ -11,9 +11,7 @@ import {
   mockSupplierBills,
   mockSupplierLowStockAlerts,
 } from '../data/mockSupplierPortalData';
-import {
-  subscribeToSuppliers,
-} from '../../../services/supplierService';
+import { subscribeToSuppliers } from '../../../services/supplierService';
 import {
   subscribeToPurchaseOrders,
   updatePurchaseOrderStatus,
@@ -26,13 +24,13 @@ import {
   Mail,
   MapPin,
   CreditCard,
+  Truck,
 } from 'lucide-react';
 
 export const SupplierPortalPage = () => {
   const { user } = useAuth();
   const [suppliersList, setSuppliersList] = useState(mockPortalSuppliers);
-  const [selectedSupplierId, setSelectedSupplierId] = useState(null);
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'deliveries', 'bills', 'alerts', 'profile'
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'bills', 'alerts', 'profile'
   const [selectedPO, setSelectedPO] = useState(null);
   const [poModalOpen, setPOModalOpen] = useState(false);
   const [purchaseOrders, setPurchaseOrders] = useState(mockSupplierPurchaseOrders);
@@ -84,9 +82,14 @@ export const SupplierPortalPage = () => {
           totalBilledAmount: s.totalPurchases || 'Rs. 0',
           totalOutstanding: s.outstanding || 'Rs. 0',
           avatarInitials: s.name
-            ? s.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+            ? s.name
+                .split(' ')
+                .map((n) => n[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase()
             : 'SP',
-          avatarBg: s.avatarBg || 'bg-emerald-700',
+          avatarBg: s.avatarBg || 'bg-blue-600 text-white',
         }));
         setSuppliersList(mapped);
       }
@@ -128,19 +131,14 @@ export const SupplierPortalPage = () => {
 
   // Derive active supplier
   const activeSupplier = useMemo(() => {
-    if (selectedSupplierId) {
-      const found = displaySuppliersList.find((s) => s.id === selectedSupplierId);
-      if (found) return found;
-    }
-
     if (user && user.role === 'Supplier') {
       const userEmail = (user.email || '').toLowerCase().trim();
-      const userUid = user.uid || '';
-      const userName = (user.businessName || user.name || '').toLowerCase().trim();
+      const userUid = user.uid || user.id || '';
+      const userName = (user.companyName || user.businessName || user.name || '').toLowerCase().trim();
 
       const matched = displaySuppliersList.find(
         (s) =>
-          (s.email && s.email.toLowerCase().trim() === userEmail) ||
+          (userEmail && s.email && s.email.toLowerCase().trim() === userEmail) ||
           (userUid && (s.uid === userUid || s.id === userUid || s.id === `sup-${userUid.slice(0, 8)}`)) ||
           (userName && s.name && s.name.toLowerCase().trim() === userName)
       );
@@ -149,7 +147,7 @@ export const SupplierPortalPage = () => {
     }
 
     return displaySuppliersList[0] || mockPortalSuppliers[0];
-  }, [selectedSupplierId, displaySuppliersList, user, currentAuthSupplier]);
+  }, [displaySuppliersList, user, currentAuthSupplier]);
 
   // Filter items for current supplier
   const supplierPOs = useMemo(() => {
@@ -164,7 +162,6 @@ export const SupplierPortalPage = () => {
           activeSupplier.name &&
           po.supplier.toLowerCase().includes(activeSupplier.name.toLowerCase()))
     );
-
     if (filtered.length > 0) return filtered;
 
     if (isSarasaviDemo) {
@@ -216,13 +213,18 @@ export const SupplierPortalPage = () => {
     };
   }, [currentSupplierBills]);
 
-  const supplierAlerts = mockSupplierLowStockAlerts.filter(
-    (a) => a.supplierId === activeSupplier.id
-  );
+  const supplierAlerts = useMemo(() => {
+    return mockSupplierLowStockAlerts.filter(
+      (alert) => alert.supplierCategory === activeSupplier.category
+    );
+  }, [activeSupplier.category]);
 
-  const openPOCount = supplierPOs.filter((po) => po.status !== 'Fulfilled').length;
+  const openPOCount = supplierPOs.filter(
+    (po) => po.status === 'Issued' || po.status === 'Processing'
+  ).length;
+
   const inTransitCount = supplierPOs.filter(
-    (po) => po.status === 'In Transit' || po.status === 'Partially Received'
+    (po) => po.status === 'Dispatched'
   ).length;
 
   const handleOpenPODetails = (po) => {
@@ -231,35 +233,29 @@ export const SupplierPortalPage = () => {
   };
 
   const handleUpdatePOStatus = async (poId, newStatus) => {
-    // Compute updated timeline
-    const targetPO = purchaseOrders.find((po) => po.id === poId);
-    let updatedTimeline = null;
-    if (targetPO && Array.isArray(targetPO.timeline)) {
-      updatedTimeline = targetPO.timeline.map((item) => {
-        if (newStatus === 'Confirmed' && item.step === 2) {
-          return { ...item, completed: true, current: true, time: 'Just now' };
-        }
-        if (newStatus === 'In Transit' && item.step <= 3) {
-          return { ...item, completed: true, current: item.step === 3, time: 'Just now' };
-        }
-        return item;
-      });
-    }
-
     try {
-      await updatePurchaseOrderStatus(poId, newStatus, updatedTimeline);
-    } catch (err) {
-      console.warn('Could not update PO status in Firestore, updating local state:', err);
+      await updatePurchaseOrderStatus(poId, newStatus);
+    } catch (error) {
+      console.error('Error updating purchase order status:', error);
     }
 
     // Update local state for immediate responsive feedback
     setPurchaseOrders((prev) =>
       prev.map((po) => {
         if (po.id === poId) {
+          const updatedTimeline = [...(po.timeline || [])];
+          if (newStatus === 'Processing' && updatedTimeline[1]) {
+            updatedTimeline[1].completed = true;
+            updatedTimeline[1].current = true;
+          } else if (newStatus === 'Dispatched' && updatedTimeline[2]) {
+            if (updatedTimeline[1]) updatedTimeline[1].completed = true;
+            updatedTimeline[2].completed = true;
+            updatedTimeline[2].current = true;
+          }
           return {
             ...po,
             status: newStatus,
-            timeline: updatedTimeline || po.timeline,
+            timeline: updatedTimeline,
           };
         }
         return po;
@@ -269,11 +265,9 @@ export const SupplierPortalPage = () => {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col">
-      {/* Branded Header */}
+      {/* Branded Supplier Header (Without demo switcher) */}
       <SupplierHeader
         activeSupplier={activeSupplier}
-        suppliers={displaySuppliersList}
-        onSelectSupplier={(sup) => setSelectedSupplierId(sup.id)}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         openPOCount={openPOCount}
@@ -282,43 +276,22 @@ export const SupplierPortalPage = () => {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Welcome Banner */}
-        <div className="bg-gradient-to-r from-slate-900 via-[#131d33] to-slate-900 rounded-2xl p-6 text-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Clean Enterprise Vendor Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs bg-blue-500/30 text-blue-300 border border-blue-400/30 font-bold px-2 py-0.5 rounded uppercase tracking-wider">
-                {activeSupplier.category}
-              </span>
-              <span className="text-xs text-slate-400">
-                Payment Terms: {activeSupplier.paymentTerms}
-              </span>
-            </div>
-            <h1 className="text-2xl font-serif font-bold text-white tracking-tight">
+            <h1 className="text-2xl lg:text-[26px] font-serif font-bold text-slate-900 tracking-tight leading-tight">
               {activeSupplier.name}
             </h1>
-            <p className="text-xs text-slate-300 mt-1 max-w-xl">
-              Fulfill bookstore orders, confirm item dispatches, monitor ledger statements, and reconcile payments directly with Pen Pal Plus.
+            <p className="text-xs text-slate-500 font-normal mt-0.5">
+              Authorized Supplier Portal · {activeSupplier.category} · Credit Terms: {activeSupplier.paymentTerms}
             </p>
           </div>
 
-          <div className="flex items-center gap-3 bg-white/10 p-3 rounded-xl border border-white/10 backdrop-blur-xs flex-shrink-0">
-            <div className="text-right">
-              <span className="text-[10px] text-slate-300 block uppercase font-medium">
-                Open POs
-              </span>
-              <span className="text-lg font-bold text-white font-mono">
-                {openPOCount}
-              </span>
-            </div>
-            <div className="h-8 w-px bg-white/20" />
-            <div className="text-left">
-              <span className="text-[10px] text-slate-300 block uppercase font-medium">
-                In Transit
-              </span>
-              <span className="text-lg font-bold text-[#dfa84a] font-mono">
-                {inTransitCount}
-              </span>
-            </div>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200/80 text-xs font-semibold text-slate-700 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-blue-500" />
+              <span>{activeSupplier.category}</span>
+            </span>
           </div>
         </div>
 
@@ -392,9 +365,14 @@ export const SupplierPortalPage = () => {
                 <h2 className="text-xl font-bold text-slate-900 font-serif">
                   {activeSupplier.name}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Supplier ID: {activeSupplier.id} · {activeSupplier.category}
-                </p>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="bg-blue-500/15 text-blue-700 font-semibold text-[10px] px-2 py-0.5 rounded-md border border-blue-400/20 uppercase tracking-wider">
+                    {activeSupplier.category}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Vendor Partner ID: {activeSupplier.id}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -403,15 +381,21 @@ export const SupplierPortalPage = () => {
                 <div className="flex items-start gap-3">
                   <Building2 className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Company / Business Name</span>
-                    <span className="text-slate-600">{activeSupplier.name}</span>
+                    <span className="font-semibold text-slate-900 block">
+                      Contact Representative
+                    </span>
+                    <span className="text-slate-600">
+                      {activeSupplier.contactPerson || 'Vendor Rep'}
+                    </span>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <Phone className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Contact Phone</span>
+                    <span className="font-semibold text-slate-900 block">
+                      Phone Number
+                    </span>
                     <span className="text-slate-600">{activeSupplier.phone}</span>
                   </div>
                 </div>
@@ -419,7 +403,9 @@ export const SupplierPortalPage = () => {
                 <div className="flex items-start gap-3">
                   <Mail className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Billing Email</span>
+                    <span className="font-semibold text-slate-900 block">
+                      Email Address
+                    </span>
                     <span className="text-slate-600">{activeSupplier.email}</span>
                   </div>
                 </div>
@@ -429,7 +415,9 @@ export const SupplierPortalPage = () => {
                 <div className="flex items-start gap-3">
                   <MapPin className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Warehouse / Office Address</span>
+                    <span className="font-semibold text-slate-900 block">
+                      Office / Warehouse Address
+                    </span>
                     <span className="text-slate-600">{activeSupplier.address}</span>
                   </div>
                 </div>
@@ -437,8 +425,24 @@ export const SupplierPortalPage = () => {
                 <div className="flex items-start gap-3">
                   <CreditCard className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Standard Payment Terms</span>
-                    <span className="text-slate-600 font-medium text-emerald-700">{activeSupplier.paymentTerms}</span>
+                    <span className="font-semibold text-slate-900 block">
+                      Approved Credit Terms
+                    </span>
+                    <span className="text-slate-600">
+                      {activeSupplier.paymentTerms}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <Truck className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <span className="font-semibold text-slate-900 block">
+                      Lifetime Order Fulfillment
+                    </span>
+                    <span className="text-slate-600">
+                      {activeSupplier.totalOrdersCount || supplierPOs.length} Shipments ({calculatedBills.hasBills ? calculatedBills.totalBilled : activeSupplier.totalBilledAmount || 'Rs. 0'})
+                    </span>
                   </div>
                 </div>
               </div>
@@ -447,11 +451,11 @@ export const SupplierPortalPage = () => {
         )}
       </main>
 
-      {/* Purchase Order Detail Modal */}
+      {/* Purchase Order Details Modal */}
       <PODetailModal
         isOpen={poModalOpen}
         onClose={() => setPOModalOpen(false)}
-        po={selectedPO}
+        purchaseOrder={selectedPO}
         onUpdateStatus={handleUpdatePOStatus}
       />
     </div>
