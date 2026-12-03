@@ -36,24 +36,59 @@ export const CustomerPortalPage = () => {
   const [livePrintJobs, setLivePrintJobs] = useState([]);
   const [liveInvoices, setLiveInvoices] = useState([]);
 
+  // Synthesize customer profile for authenticated user
+  const currentAuthCustomer = useMemo(() => {
+    if (!user) return null;
+    const name = user.name || user.fullName || user.email?.split('@')[0] || 'Customer';
+    const nameParts = name.trim().split(' ').filter(Boolean);
+    const initials =
+      nameParts.length > 1
+        ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+        : name.slice(0, 2).toUpperCase();
+
+    return {
+      id: `cust-${user.uid?.slice(0, 8) || 'user'}`,
+      uid: user.uid,
+      name,
+      email: user.email || '',
+      phone: user.phoneNumber || '077 233 1190',
+      address: user.address || 'Kurunegala',
+      memberSince: 'Since 2026',
+      loyaltyTier: 'New Customer',
+      totalOrders: 0,
+      totalSpent: 'Rs. 0',
+      avatarInitials: initials,
+      avatarBg: 'bg-[#dfa84a] text-[#131d33]',
+    };
+  }, [user]);
+
   // Subscribe to live Firestore collections
   useEffect(() => {
     const unsubCustomers = subscribeToCustomers((data) => {
       if (data && data.length > 0) {
-        const mapped = data.map((c) => ({
-          ...c,
-          id: c.id,
-          name: c.name,
-          email: c.email || `${c.name?.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-          phone: c.phone || '077 233 1190',
-          address: c.city ? `Kurunegala (${c.city})` : 'Kurunegala',
-          memberSince: c.customerSince ? `Since ${c.customerSince}` : 'March 2023',
-          loyaltyTier: c.ordersCount > 15 ? 'Gold Member' : 'Regular Customer',
-          totalOrders: c.ordersCount || 0,
-          totalSpent: c.totalSpent || 'Rs. 0',
-          avatarInitials: c.initials || 'CP',
-          avatarBg: c.avatarBg || 'bg-[#dfa84a] text-[#131d33]',
-        }));
+        const mapped = data.map((c) => {
+          const nameParts = (c.name || '').trim().split(' ').filter(Boolean);
+          const initials =
+            c.initials ||
+            (nameParts.length > 1
+              ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+              : (c.name || 'CP').slice(0, 2).toUpperCase());
+
+          return {
+            ...c,
+            id: c.id,
+            name: c.name,
+            email: c.email || `${c.name?.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
+            phone: c.phone || '077 233 1190',
+            address: c.city ? `Kurunegala (${c.city})` : 'Kurunegala',
+            memberSince: c.customerSince ? `Since ${c.customerSince}` : 'March 2023',
+            loyaltyTier: c.ordersCount > 15 ? 'Gold Member' : 'Regular Customer',
+            totalOrders: c.ordersCount || 0,
+            totalSpent: c.totalSpent || 'Rs. 0',
+            avatarInitials: initials,
+            avatarBg: c.avatarBg || 'bg-[#dfa84a] text-[#131d33]',
+          };
+        });
         setCustomersList(mapped);
       }
     });
@@ -70,17 +105,40 @@ export const CustomerPortalPage = () => {
     };
   }, []);
 
-  const activeCustomer = useMemo(() => {
-    if (user?.role === 'Customer' && user?.id) {
-      const match = customersList.find(
+  // Ensure current auth customer appears in list
+  const displayCustomersList = useMemo(() => {
+    if (
+      currentAuthCustomer &&
+      !customersList.some(
         (c) =>
-          c.id === user.id ||
-          (user.email && c.email?.toLowerCase() === user.email.toLowerCase())
-      );
-      if (match) return match;
+          c.id === currentAuthCustomer.id ||
+          (c.email && c.email.toLowerCase() === currentAuthCustomer.email.toLowerCase())
+      )
+    ) {
+      return [currentAuthCustomer, ...customersList];
     }
-    return customersList[0] || mockPortalCustomers[0];
-  }, [customersList, user]);
+    return customersList;
+  }, [currentAuthCustomer, customersList]);
+
+  // Derive active customer: user profile if customer, or default for admin/staff
+  const activeCustomer = useMemo(() => {
+    if (user && user.role === 'Customer') {
+      const userEmail = (user.email || '').toLowerCase().trim();
+      const userUid = user.uid || user.id || '';
+      const userName = (user.name || '').toLowerCase().trim();
+
+      const matched = displayCustomersList.find(
+        (c) =>
+          (userEmail && c.email && c.email.toLowerCase().trim() === userEmail) ||
+          (userUid && (c.uid === userUid || c.id === userUid || c.id === `cust-${userUid.slice(0, 8)}`)) ||
+          (userName && c.name && c.name.toLowerCase().trim() === userName)
+      );
+
+      return matched || currentAuthCustomer || mockPortalCustomers[0];
+    }
+
+    return displayCustomersList[0] || mockPortalCustomers[0];
+  }, [displayCustomersList, user, currentAuthCustomer]);
 
   // Combine live orders and print jobs into unified portal format
   const allPortalOrders = useMemo(() => {
@@ -235,6 +293,10 @@ export const CustomerPortalPage = () => {
 
   // Orders specifically for this customer
   const customerOrders = useMemo(() => {
+    const isKumariDemo =
+      activeCustomer.id === 'cust-1' ||
+      (activeCustomer.email && activeCustomer.email.toLowerCase() === 'kumari.fonseka@gmail.com');
+
     const filtered = allPortalOrders.filter(
       (o) =>
         o.customerId === activeCustomer.id ||
@@ -242,13 +304,22 @@ export const CustomerPortalPage = () => {
           activeCustomer.name &&
           o.customerName.toLowerCase().includes(activeCustomer.name.toLowerCase()))
     );
-    return filtered.length > 0
-      ? filtered
-      : mockCustomerOrders.filter((o) => o.customerId === 'cust-1');
+    if (filtered.length > 0) return filtered;
+
+    // Only fallback to mock orders if this is explicitly the Kumari Fonseka demo account
+    if (isKumariDemo) {
+      return mockCustomerOrders.filter((o) => o.customerId === 'cust-1');
+    }
+
+    return [];
   }, [allPortalOrders, activeCustomer]);
 
   // Invoices specifically for this customer
   const customerInvoices = useMemo(() => {
+    const isKumariDemo =
+      activeCustomer.id === 'cust-1' ||
+      (activeCustomer.email && activeCustomer.email.toLowerCase() === 'kumari.fonseka@gmail.com');
+
     const liveFiltered = liveInvoices.filter(
       (inv) =>
         inv.customerId === activeCustomer.id ||
@@ -275,7 +346,11 @@ export const CustomerPortalPage = () => {
       }));
     }
 
-    return mockCustomerInvoices.filter((inv) => inv.customerId === 'cust-1');
+    if (isKumariDemo) {
+      return mockCustomerInvoices.filter((inv) => inv.customerId === 'cust-1');
+    }
+
+    return [];
   }, [liveInvoices, activeCustomer]);
 
   const activeOrdersCount = customerOrders.filter(

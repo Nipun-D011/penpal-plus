@@ -2,11 +2,24 @@ import Card from '../../../components/common/Card';
 import { Package, Truck, DollarSign, CheckCircle2 } from 'lucide-react';
 
 export const SupplierKpiCards = ({
-  openPOCount = 2,
-  inTransitCount = 1,
-  totalOutstanding = 'Rs. 38,500',
-  lifetimePurchases = 'Rs. 412,000',
+  supplier,
+  openPOCount = 0,
+  inTransitCount = 0,
+  totalOutstanding,
+  lifetimePurchases,
 }) => {
+  const displayOutstanding =
+    totalOutstanding ??
+    supplier?.totalOutstanding ??
+    supplier?.outstanding ??
+    'Rs. 0';
+
+  const displayPurchases =
+    lifetimePurchases ??
+    supplier?.totalBilledAmount ??
+    supplier?.totalPurchases ??
+    'Rs. 0';
+
   const kpis = [
     {
       title: 'Open Purchase Orders',
@@ -24,14 +37,14 @@ export const SupplierKpiCards = ({
     },
     {
       title: 'Outstanding Balance',
-      value: totalOutstanding,
+      value: displayOutstanding,
       subtext: 'Credit term settlement active',
       icon: DollarSign,
       iconColor: 'bg-emerald-50 text-emerald-600 border border-emerald-200/60',
     },
     {
       title: 'Lifetime Volume',
-      value: lifetimePurchases,
+      value: displayPurchases,
       subtext: 'Total stock procurement to date',
       icon: CheckCircle2,
       iconColor: 'bg-slate-100 text-slate-700 border border-slate-200/80',

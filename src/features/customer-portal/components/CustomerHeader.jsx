@@ -21,6 +21,7 @@ export const CustomerHeader = ({
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const isCustomerRole = user?.role === 'Customer';
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -66,16 +67,18 @@ export const CustomerHeader = ({
 
           {/* Right Section: Enterprise User Profile & Actions */}
           <div className="flex items-center gap-3">
-            {/* Staff / Admin View Shortcut */}
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard')}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/80 transition-colors shadow-xs"
-              title="Switch to internal staff management view"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
-              <span>Staff View</span>
-            </button>
+            {/* Staff / Admin View Shortcut: Only show if Admin or Staff */}
+            {!isCustomerRole && (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/80 transition-colors shadow-xs"
+                title="Switch to internal staff management view"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
+                <span>Staff View</span>
+              </button>
+            )}
 
             {/* Customer Profile & Menu (No demo switcher) */}
             <div className="relative" ref={dropdownRef}>
@@ -136,17 +139,19 @@ export const CustomerHeader = ({
                       <span>View Account Profile</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        navigate('/dashboard');
-                      }}
-                      className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-2 rounded-lg flex items-center gap-2 transition-colors sm:hidden"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
-                      <span>Back to Staff View</span>
-                    </button>
+                    {!isCustomerRole && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          navigate('/dashboard');
+                        }}
+                        className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-2 rounded-lg flex items-center gap-2 transition-colors sm:hidden"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
+                        <span>Back to Staff View</span>
+                      </button>
+                    )}
 
                     <div className="border-t border-slate-700/60 my-1" />
 

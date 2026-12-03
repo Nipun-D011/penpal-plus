@@ -23,6 +23,7 @@ export const SupplierHeader = ({
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const isSupplierRole = user?.role === 'Supplier';
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -68,16 +69,18 @@ export const SupplierHeader = ({
 
           {/* Right Section: Supplier Profile & Account Menu (No demo switcher) */}
           <div className="flex items-center gap-3">
-            {/* Staff / Admin View Shortcut */}
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard')}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/80 transition-colors shadow-xs"
-              title="Switch to internal staff management view"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
-              <span>Staff View</span>
-            </button>
+            {/* Staff / Admin View Shortcut: Only show if Admin or Staff */}
+            {!isSupplierRole && (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/80 transition-colors shadow-xs"
+                title="Switch to internal staff management view"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
+                <span>Staff View</span>
+              </button>
+            )}
 
             {/* Supplier Profile Trigger */}
             <div className="relative" ref={dropdownRef}>
@@ -138,17 +141,19 @@ export const SupplierHeader = ({
                       <span>Vendor Company Details</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        navigate('/dashboard');
-                      }}
-                      className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-2 rounded-lg flex items-center gap-2 transition-colors sm:hidden"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
-                      <span>Back to Staff View</span>
-                    </button>
+                    {!isSupplierRole && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          navigate('/dashboard');
+                        }}
+                        className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-2 rounded-lg flex items-center gap-2 transition-colors sm:hidden"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#dfa84a]" />
+                        <span>Back to Staff View</span>
+                      </button>
+                    )}
 
                     <div className="border-t border-slate-700/60 my-1" />
 
@@ -228,7 +233,7 @@ export const SupplierHeader = ({
             }`}
           >
             <Building2 className="w-4 h-4" />
-            <span>Vendor Profile</span>
+            <span>Company Profile</span>
           </button>
         </div>
       </div>
