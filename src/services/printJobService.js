@@ -12,6 +12,40 @@ import {
 import { db } from './firebase';
 
 const PRINT_JOBS_COLLECTION = 'print_jobs';
+const USERS_COLLECTION = 'users';
+
+/**
+ * Subscribes to live Staff and Admin members from Firestore 'users' collection
+ */
+export const subscribeToStaffMembers = (onUpdate, onError) => {
+  try {
+    const q = query(collection(db, USERS_COLLECTION));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const names = snapshot.docs
+          .map((docSnap) => docSnap.data())
+          .filter((u) => {
+            const role = (u?.role || '').toLowerCase().trim();
+            return role === 'staff' || role === 'admin' || role === 'owner';
+          })
+          .map((u) => (u.fullName || u.displayName || u.name || u.email?.split('@')[0] || '').trim())
+          .filter(Boolean);
+
+        const uniqueSorted = Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
+        onUpdate(uniqueSorted);
+      },
+      (error) => {
+        console.error('Error in staff members subscription:', error);
+        if (onError) onError(error);
+      }
+    );
+  } catch (error) {
+    console.error('Failed to subscribe to staff members:', error);
+    if (onError) onError(error);
+    return () => {};
+  }
+};
 
 /**
  * Subscribes to real-time updates for print jobs from Cloud Firestore

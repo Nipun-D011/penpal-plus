@@ -7,19 +7,22 @@ import NewJobModal from '../components/NewJobModal';
 import JobDetailModal from '../components/JobDetailModal';
 import {
   mockPrintJobColumns,
-  mockStaffOptions,
   mockJobTypeOptions,
   mockDueOptions,
 } from '../data/mockPrintJobData';
 import {
   subscribeToPrintJobs,
+  subscribeToStaffMembers,
   createPrintJob,
   updatePrintJobStatus,
   deletePrintJob,
 } from '../../../services/printJobService';
+import { subscribeToCustomers } from '../../../services/customerService';
 
 export const PrintJobsPage = () => {
   const [jobs, setJobs] = useState([]);
+  const [liveStaffNames, setLiveStaffNames] = useState([]);
+  const [customers, setCustomers] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState('All staff');
   const [selectedType, setSelectedType] = useState('All job types');
   const [selectedDue, setSelectedDue] = useState('Due: any time');
@@ -27,9 +30,9 @@ export const PrintJobsPage = () => {
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [viewingJob, setViewingJob] = useState(null);
 
-  // Subscribe to real-time Firestore updates
+  // Subscribe to real-time Firestore updates for print jobs, staff, and customers
   useEffect(() => {
-    const unsubscribe = subscribeToPrintJobs(
+    const unsubJobs = subscribeToPrintJobs(
       (firestoreJobs) => {
         setJobs(firestoreJobs || []);
       },
@@ -39,8 +42,36 @@ export const PrintJobsPage = () => {
       }
     );
 
-    return () => unsubscribe();
+    const unsubStaff = subscribeToStaffMembers(
+      (staffNames) => {
+        setLiveStaffNames(staffNames || []);
+      },
+      (error) => {
+        console.error('Firestore staff members subscription error:', error);
+        setLiveStaffNames([]);
+      }
+    );
+
+    const unsubCustomers = subscribeToCustomers(
+      (liveCustomers) => {
+        setCustomers(liveCustomers || []);
+      },
+      (error) => {
+        console.error('Firestore customers subscription error:', error);
+        setCustomers([]);
+      }
+    );
+
+    return () => {
+      unsubJobs();
+      unsubStaff();
+      unsubCustomers();
+    };
   }, []);
+
+  const staffOptions = useMemo(() => {
+    return ['All staff', ...liveStaffNames];
+  }, [liveStaffNames]);
 
   // Filter jobs based on active filters
   const filteredJobs = useMemo(() => {
@@ -151,7 +182,7 @@ export const PrintJobsPage = () => {
       <PrintJobFilters
         selectedStaff={selectedStaff}
         onStaffChange={setSelectedStaff}
-        staffOptions={mockStaffOptions}
+        staffOptions={staffOptions}
         selectedType={selectedType}
         onTypeChange={setSelectedType}
         typeOptions={mockJobTypeOptions}
@@ -187,9 +218,10 @@ export const PrintJobsPage = () => {
         isOpen={isNewModalOpen}
         onClose={() => setIsNewModalOpen(false)}
         onAdd={handleAddNewJob}
-        staffOptions={mockStaffOptions}
+        staffOptions={staffOptions}
         jobTypeOptions={mockJobTypeOptions}
         columns={mockPrintJobColumns}
+        customers={customers}
       />
 
       {/* Job Details Modal */}

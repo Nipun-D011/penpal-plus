@@ -1,24 +1,69 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import Input from '../../../components/common/Input';
 import Button from '../../../components/common/Button';
+import CustomerCombobox from '../../../components/common/CustomerCombobox';
+
+const getDefaultDueDateTime = () => {
+  const d = new Date();
+  d.setHours(d.getHours() + 2, 0, 0, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatDueTimingLabel = (dateTimeStr) => {
+  if (!dateTimeStr) return 'Due today';
+  const picked = new Date(dateTimeStr);
+  if (Number.isNaN(picked.getTime())) return 'Due today';
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pickedStart = new Date(picked.getFullYear(), picked.getMonth(), picked.getDate());
+  const diffDays = Math.round((pickedStart - todayStart) / (1000 * 60 * 60 * 24));
+
+  const timeFormatted = picked.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  if (diffDays === 0) return `Due today, ${timeFormatted}`;
+  if (diffDays === 1) return `Due tomorrow, ${timeFormatted}`;
+
+  const dateFormatted = picked.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+  });
+  return `Due ${dateFormatted}, ${timeFormatted}`;
+};
 
 export const NewJobModal = ({
   isOpen,
   onClose,
   onAdd,
-  staffOptions,
+  staffOptions = [],
   jobTypeOptions,
   columns,
+  customers = [],
 }) => {
+  const selectableStaff = staffOptions.filter((s) => s !== 'All staff');
   const [title, setTitle] = useState('');
   const [customer, setCustomer] = useState('');
+  const [customerId, setCustomerId] = useState('');
   const [jobType, setJobType] = useState(jobTypeOptions[1] || 'Photocopy');
-  const [staff, setStaff] = useState(staffOptions[1] || 'Sunil');
-  const [timing, setTiming] = useState('Due today');
+  const [staff, setStaff] = useState(selectableStaff[0] || '');
+  const [dueDateTime, setDueDateTime] = useState(() => getDefaultDueDateTime());
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState('pending');
   const [errors, setErrors] = useState({});
+
+  // Sync selected staff once live staff members load from Firestore
+  useEffect(() => {
+    const validStaff = staffOptions.filter((s) => s !== 'All staff');
+    if (validStaff.length > 0 && (!staff || !validStaff.includes(staff))) {
+      setStaff(validStaff[0]);
+    }
+  }, [staffOptions, staff]);
 
   if (!isOpen) return null;
 
@@ -31,6 +76,11 @@ export const NewJobModal = ({
 
     if (!title.trim()) newErrors.title = 'Job title/description is required';
     if (!customer.trim()) newErrors.customer = 'Customer name is required';
+    if (!dueDateTime) {
+      newErrors.dueDateTime = 'Due date and time is required';
+    } else if (status !== 'completed' && new Date(dueDateTime) < new Date()) {
+      newErrors.dueDateTime = 'Deadline cannot be in the past';
+    }
     if (!cleanAmount || isNaN(numAmount)) newErrors.amount = 'Valid amount is required';
 
     if (Object.keys(newErrors).length > 0) {
@@ -43,8 +93,10 @@ export const NewJobModal = ({
       id: `PP-2026-${randomIdNumber}`,
       title: title.trim(),
       customer: customer.trim(),
+      ...(customerId ? { customerId } : {}),
       status,
-      timing: timing.trim() || 'Due today',
+      dueDateTime,
+      timing: formatDueTimingLabel(dueDateTime),
       amount: `Rs. ${numAmount.toLocaleString()}`,
       staff,
       jobType,
@@ -53,8 +105,9 @@ export const NewJobModal = ({
     onAdd(newJob);
     setTitle('');
     setCustomer('');
+    setCustomerId('');
     setAmount('');
-    setTiming('Due today');
+    setDueDateTime(getDefaultDueDateTime());
     setErrors({});
     onClose();
   };
@@ -92,12 +145,17 @@ export const NewJobModal = ({
             required
           />
 
-          <Input
+          <CustomerCombobox
             id="job-customer"
             label="Customer Name / Organization"
-            placeholder="e.g. Kumari Fonseka"
+            placeholder="Select registered customer or type new name..."
+            customers={customers}
             value={customer}
-            onChange={(e) => setCustomer(e.target.value)}
+            selectedCustomerId={customerId}
+            onChange={({ name, customerId: selectedId }) => {
+              setCustomer(name);
+              setCustomerId(selectedId);
+            }}
             error={errors.customer}
             required
           />
@@ -131,24 +189,33 @@ export const NewJobModal = ({
                 onChange={(e) => setStaff(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#131d33]/20 focus:border-[#131d33]"
               >
-                {staffOptions
-                  .filter((s) => s !== 'All staff')
-                  .map((s) => (
+                {selectableStaff.length === 0 ? (
+                  <option value="">No staff registered</option>
+                ) : (
+                  selectableStaff.map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
-                  ))}
+                  ))
+                )}
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              id="job-timing"
-              label="Due Timing"
-              placeholder="e.g. Due today or Due 25 Aug"
-              value={timing}
-              onChange={(e) => setTiming(e.target.value)}
+              id="job-due-datetime"
+              label="Due Date & Time"
+              type="datetime-local"
+              value={dueDateTime}
+              onChange={(e) => {
+                setDueDateTime(e.target.value);
+                if (errors.dueDateTime) {
+                  setErrors((prev) => ({ ...prev, dueDateTime: undefined }));
+                }
+              }}
+              error={errors.dueDateTime}
+              required
             />
 
             <Input

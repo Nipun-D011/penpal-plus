@@ -8,17 +8,25 @@ export const calculateDashboardMetrics = ({
   inventory = [],
   orders = [],
 }) => {
+  // Exclude unpaid drafts from finalized sales revenue
+  const finalizedInvoices = invoices.filter(
+    (inv) =>
+      !inv.isDraft &&
+      (inv.status || '').toLowerCase() !== 'draft' &&
+      (inv.status || '').toLowerCase() !== 'pending'
+  );
+
   // 1. Calculate Today's Sales
-  const totalSales = invoices.reduce((sum, inv) => {
+  const totalSales = finalizedInvoices.reduce((sum, inv) => {
     const amt =
       Number(inv.numericAmount) ||
       Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
       0;
     return sum + amt;
   }, 0);
 
-  const todaySalesCount = invoices.filter(
+  const todaySalesCount = finalizedInvoices.filter(
     (inv) =>
       inv.date === 'Today' ||
       inv.fullDate?.includes(
@@ -103,11 +111,11 @@ export const calculateDashboardMetrics = ({
   const todayDayName = dayNames[new Date().getDay()];
   const salesByDay = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
 
-  invoices.forEach((inv) => {
+  finalizedInvoices.forEach((inv) => {
     const amt =
       Number(inv.numericAmount) ||
       Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
       0;
 
     let d = null;
@@ -139,7 +147,7 @@ export const calculateDashboardMetrics = ({
         subtext:
           todaySalesCount > 0
             ? `${todaySalesCount} invoice${todaySalesCount === 1 ? '' : 's'} today`
-            : `${invoices.length} total invoice${invoices.length === 1 ? '' : 's'}`,
+            : `${finalizedInvoices.length} finalized invoice${finalizedInvoices.length === 1 ? '' : 's'}`,
         isPositive: totalSales > 0,
       },
       activePrintJobs: {
@@ -171,12 +179,20 @@ export const calculateReportsMetrics = ({
   orders = [],
   timeframe = 'monthly',
 }) => {
-  // Total Revenue from invoices
-  const totalRev = invoices.reduce((sum, inv) => {
+  // Exclude unpaid drafts from financial reports
+  const finalizedInvoices = invoices.filter(
+    (inv) =>
+      !inv.isDraft &&
+      (inv.status || '').toLowerCase() !== 'draft' &&
+      (inv.status || '').toLowerCase() !== 'pending'
+  );
+
+  // Total Revenue from finalized invoices
+  const totalRev = finalizedInvoices.reduce((sum, inv) => {
     const amt =
       Number(inv.numericAmount) ||
       Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
       0;
     return sum + amt;
   }, 0);
@@ -187,7 +203,7 @@ export const calculateReportsMetrics = ({
   const categoryMap = new Map();
   const itemSalesMap = new Map();
 
-  invoices.forEach((inv) => {
+  finalizedInvoices.forEach((inv) => {
     if (Array.isArray(inv.items) && inv.items.length > 0) {
       inv.items.forEach((item) => {
         const itemAmt = Number(item.amount) || (Number(item.qty) || 1) * (Number(item.rate) || 0);
@@ -225,7 +241,7 @@ export const calculateReportsMetrics = ({
       const invAmt =
         Number(inv.numericAmount) ||
         Number(inv.totalDue) ||
-        Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+        Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
         0;
       retailRev += invAmt;
       if (invAmt > 0) {
@@ -257,11 +273,11 @@ export const calculateReportsMetrics = ({
     });
   }
 
-  invoices.forEach((inv) => {
+  finalizedInvoices.forEach((inv) => {
     const amt =
       Number(inv.numericAmount) ||
       Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
       0;
     let d = now;
     if (inv.createdAt?.toDate) {
@@ -322,7 +338,7 @@ export const calculateReportsMetrics = ({
         title: 'Total revenue',
         value: formatCurrency(totalRev),
         rawAmount: totalRev,
-        change: `${invoices.length} invoices`,
+        change: `${finalizedInvoices.length} paid invoice${finalizedInvoices.length === 1 ? '' : 's'}`,
         period: '',
         trend: 'up',
       },

@@ -1,6 +1,14 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 
 export const OrderDetailProgressCard = ({ order, onUpdateStatus }) => {
+  const [pendingStep, setPendingStep] = useState(null);
+
+  // Clear pending confirmation if the user switches to a different order
+  useEffect(() => {
+    setPendingStep(null);
+  }, [order?.id]);
+
   if (!order) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm text-center text-slate-400 text-xs">
@@ -37,7 +45,15 @@ export const OrderDetailProgressCard = ({ order, onUpdateStatus }) => {
     }
   }
 
+  const prevStepObj = currentStep > 1 ? steps[currentStep - 2] : null;
   const nextStepObj = currentStep < 4 ? steps[currentStep] : null;
+
+  const handleConfirmChange = () => {
+    if (pendingStep && onUpdateStatus) {
+      onUpdateStatus(order.id, pendingStep.status, pendingStep.id);
+    }
+    setPendingStep(null);
+  };
 
   // Calculate percentage for progress bar fill:
   const getProgressWidth = (step) => {
@@ -57,7 +73,7 @@ export const OrderDetailProgressCard = ({ order, onUpdateStatus }) => {
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 shadow-sm">
-      {/* Header with Title and Badge */}
+      {/* Header with Title, Badge, and Safe Stage Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
         <div className="flex items-center gap-2.5">
           <h3 className="font-bold text-slate-900 text-sm md:text-base">
@@ -68,14 +84,56 @@ export const OrderDetailProgressCard = ({ order, onUpdateStatus }) => {
           </span>
         </div>
 
-        {onUpdateStatus && nextStepObj && (
-          <button
-            type="button"
-            onClick={() => onUpdateStatus(order.id, nextStepObj.status, nextStepObj.id)}
-            className="self-start sm:self-auto px-3 py-1.5 bg-[#131d33] hover:bg-[#1f2d4d] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
-          >
-            Advance to: {nextStepObj.label}
-          </button>
+        {onUpdateStatus && (
+          <div className="flex flex-wrap items-center gap-2">
+            {pendingStep ? (
+              <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs">
+                <span className="text-amber-900 font-medium">
+                  Set status to <strong>{pendingStep.label}</strong>?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleConfirmChange}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#131d33] hover:bg-[#1f2d4d] text-white rounded-md font-semibold transition-colors"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Confirm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingStep(null)}
+                  className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-md font-medium transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {prevStepObj && (
+                  <button
+                    type="button"
+                    onClick={() => setPendingStep(prevStepObj)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold shadow-xs transition-colors"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Back to: {prevStepObj.label}</span>
+                  </button>
+                )}
+
+                {nextStepObj && (
+                  <button
+                    type="button"
+                    onClick={() => setPendingStep(nextStepObj)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#131d33] hover:bg-[#1f2d4d] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+                  >
+                    <span>Advance to: {nextStepObj.label}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         )}
       </div>
 

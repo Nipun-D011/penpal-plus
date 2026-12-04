@@ -5,23 +5,30 @@ import OrderFilters from '../components/OrderFilters';
 import OrdersTable from '../components/OrdersTable';
 import OrderDetailProgressCard from '../components/OrderDetailProgressCard';
 import NewOrderModal from '../components/NewOrderModal';
+import OrderDetailModal from '../components/OrderDetailModal';
 import { mockOrderStatusTabs } from '../data/mockOrderData';
 import {
   subscribeToOrders,
   createOrder,
   updateOrderStatus,
+  deleteOrder,
 } from '../../../services/orderService';
+import { subscribeToCustomers } from '../../../services/customerService';
+import { subscribeToInventory } from '../../../services/inventoryService';
 
 export const OrdersPage = () => {
   const [orders, setOrders] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [inventoryItems, setInventoryItems] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [activeTab, setActiveTab] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [viewingOrderId, setViewingOrderId] = useState(null);
 
-  // Subscribe to real-time Firestore updates
+  // Subscribe to real-time Firestore updates for orders, customers, and inventory
   useEffect(() => {
-    const unsubscribe = subscribeToOrders(
+    const unsubOrders = subscribeToOrders(
       (firestoreOrders) => {
         setOrders(firestoreOrders || []);
       },
@@ -31,7 +38,31 @@ export const OrdersPage = () => {
       }
     );
 
-    return () => unsubscribe();
+    const unsubCustomers = subscribeToCustomers(
+      (liveCustomers) => {
+        setCustomers(liveCustomers || []);
+      },
+      (error) => {
+        console.error('Firestore customers subscription error:', error);
+        setCustomers([]);
+      }
+    );
+
+    const unsubInventory = subscribeToInventory(
+      (liveItems) => {
+        setInventoryItems(liveItems || []);
+      },
+      (error) => {
+        console.error('Firestore inventory subscription error:', error);
+        setInventoryItems([]);
+      }
+    );
+
+    return () => {
+      unsubOrders();
+      unsubCustomers();
+      unsubInventory();
+    };
   }, []);
 
   // Filter orders based on status tab and search query
@@ -92,6 +123,23 @@ export const OrdersPage = () => {
     }
   };
 
+  const viewingOrder = useMemo(() => {
+    if (!viewingOrderId) return null;
+    return orders.find((o) => o.id === viewingOrderId) || null;
+  }, [orders, viewingOrderId]);
+
+  const handleDeleteOrder = async (orderId) => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    if (selectedOrderId === orderId) setSelectedOrderId(null);
+    if (viewingOrderId === orderId) setViewingOrderId(null);
+
+    try {
+      await deleteOrder(orderId);
+    } catch (error) {
+      console.error('Failed to delete order from Firestore:', error);
+    }
+  };
+
   const headerActions = (
     <button
       type="button"
@@ -124,6 +172,7 @@ export const OrdersPage = () => {
           orders={filteredOrders}
           selectedOrderId={selectedOrder?.id}
           onSelectOrder={handleSelectOrder}
+          onViewOrder={(order) => setViewingOrderId(order.id)}
         />
 
         {/* Bottom Order Progress & Detail Card */}
@@ -138,6 +187,17 @@ export const OrdersPage = () => {
         isOpen={isNewModalOpen}
         onClose={() => setIsNewModalOpen(false)}
         onAdd={handleAddNewOrder}
+        customers={customers}
+        inventoryItems={inventoryItems}
+      />
+
+      {/* Order Detail Modal Dialog */}
+      <OrderDetailModal
+        isOpen={!!viewingOrder}
+        order={viewingOrder}
+        onClose={() => setViewingOrderId(null)}
+        onUpdateStatus={handleUpdateOrderStatus}
+        onDelete={handleDeleteOrder}
       />
     </DashboardLayout>
   );

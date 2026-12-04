@@ -20,7 +20,9 @@ export const EditItemModal = ({ isOpen, onClose, item, onSave, onDelete, categor
       setStock(item.stock?.toString() || '');
       setReorderLevel(item.reorderLevel?.toString() || '');
       // strip "Rs. " if present for editing input, or keep numeric
-      const numericPrice = item.unitPrice ? item.unitPrice.replace(/[^0-9.]/g, '') : '';
+      const numericPrice = item.unitPrice
+        ? String(item.unitPrice).replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')
+        : '';
       setUnitPrice(numericPrice || item.unitPrice || '');
       setErrors({});
     }
@@ -36,7 +38,7 @@ export const EditItemModal = ({ isOpen, onClose, item, onSave, onDelete, categor
     if (!code.trim()) newErrors.code = 'SKU / ISBN is required';
     if (!stock || isNaN(stock)) newErrors.stock = 'Valid stock number is required';
     if (!reorderLevel || isNaN(reorderLevel)) newErrors.reorderLevel = 'Valid reorder level is required';
-    const cleanPrice = String(unitPrice).replace(/[^0-9.]/g, '');
+    const cleanPrice = String(unitPrice).replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '');
     const numPrice = parseFloat(cleanPrice);
 
     if (!cleanPrice || isNaN(numPrice)) {

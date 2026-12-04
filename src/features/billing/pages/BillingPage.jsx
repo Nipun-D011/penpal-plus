@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Printer, CheckCircle2 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import NewInvoiceCard from '../components/NewInvoiceCard';
@@ -12,6 +12,8 @@ import {
 } from '../../../services/billingService';
 import { subscribeToInventory } from '../../../services/inventoryService';
 import { subscribeToCustomers } from '../../../services/customerService';
+import { subscribeToOrders } from '../../../services/orderService';
+import { subscribeToPrintJobs } from '../../../services/printJobService';
 
 const createEmptyInvoiceForm = (invoiceNumber = 'INV-2026-0001') => ({
   invoiceNumber,
@@ -19,6 +21,8 @@ const createEmptyInvoiceForm = (invoiceNumber = 'INV-2026-0001') => ({
   customerId: '',
   customerPhone: '',
   paymentMethod: 'Cash',
+  linkedOrderIds: [],
+  linkedPrintJobIds: [],
   items: [
     {
       id: `item-${Date.now()}`,
@@ -37,13 +41,21 @@ export const BillingPage = () => {
   const [invoices, setInvoices] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [printJobs, setPrintJobs] = useState([]);
   const [invoiceForm, setInvoiceForm] = useState(() => createEmptyInvoiceForm());
+  const [editingDraftId, setEditingDraftId] = useState(null);
+  const editingDraftRef = useRef(null);
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isViewAllOpen, setIsViewAllOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    editingDraftRef.current = editingDraftId;
+  }, [editingDraftId]);
 
   // Subscribe to live invoices from Cloud Firestore
   useEffect(() => {
@@ -52,10 +64,13 @@ export const BillingPage = () => {
       (liveInvoices) => {
         const list = liveInvoices || [];
         setInvoices(list);
-        setInvoiceForm((prev) => ({
-          ...prev,
-          invoiceNumber: generateNextInvoiceNumber(list),
-        }));
+        // Do not overwrite the invoice number while editing an existing draft
+        if (!editingDraftRef.current) {
+          setInvoiceForm((prev) => ({
+            ...prev,
+            invoiceNumber: generateNextInvoiceNumber(list),
+          }));
+        }
         setLoading(false);
       },
       (error) => {
@@ -82,9 +97,9 @@ export const BillingPage = () => {
     return () => unsubscribe();
   }, []);
 
-  // Subscribe to live customers for billing dropdown
+  // Subscribe to live customers, orders, and print jobs for billing
   useEffect(() => {
-    const unsubscribe = subscribeToCustomers(
+    const unsubCustomers = subscribeToCustomers(
       (custs) => {
         setCustomers(custs || []);
       },
@@ -93,7 +108,29 @@ export const BillingPage = () => {
       }
     );
 
-    return () => unsubscribe();
+    const unsubOrders = subscribeToOrders(
+      (liveOrders) => {
+        setOrders(liveOrders || []);
+      },
+      (error) => {
+        console.error('Error listening to orders for billing:', error);
+      }
+    );
+
+    const unsubJobs = subscribeToPrintJobs(
+      (liveJobs) => {
+        setPrintJobs(liveJobs || []);
+      },
+      (error) => {
+        console.error('Error listening to print jobs for billing:', error);
+      }
+    );
+
+    return () => {
+      unsubCustomers();
+      unsubOrders();
+      unsubJobs();
+    };
   }, []);
 
   // Helper to show temporary notification
@@ -111,10 +148,54 @@ export const BillingPage = () => {
     setIsReceiptOpen(true);
   };
 
-  // Click on a recent invoice to preview receipt
+  // Click on a recent invoice: reopen Pending/Draft for editing, or preview Paid receipt
   const handleSelectRecentInvoice = (inv) => {
+    const isPendingDraft =
+      inv.isDraft ||
+      inv.status?.toLowerCase() === 'pending' ||
+      inv.status?.toLowerCase() === 'draft';
+
+    if (isPendingDraft) {
+      const draftId = inv.invoiceNumber || inv.id;
+      const loadedItems =
+        Array.isArray(inv.items) && inv.items.length > 0
+          ? inv.items
+          : [
+              {
+                id: `item-${Date.now()}`,
+                description: '',
+                qty: 1,
+                rate: 0,
+                amount: 0,
+              },
+            ];
+
+      setEditingDraftId(draftId);
+      setInvoiceForm({
+        invoiceNumber: draftId,
+        customerName: inv.customerName || inv.customer || '',
+        customerId: inv.customerId || '',
+        customerPhone: inv.customerPhone || '',
+        paymentMethod: inv.paymentMethod || 'Cash',
+        linkedOrderIds: inv.linkedOrderIds || [],
+        linkedPrintJobIds: inv.linkedPrintJobIds || [],
+        items: loadedItems,
+        subtotal: Number(inv.subtotal) || Number(inv.numericAmount) || 0,
+        discount: Number(inv.discount) || 0,
+        totalDue: Number(inv.totalDue) || Number(inv.numericAmount) || 0,
+      });
+      showToast(`Loaded draft ${draftId}. Click "Save & generate invoice" to finalize as Paid.`);
+      return;
+    }
+
     setActiveReceipt(inv);
     setIsReceiptOpen(true);
+  };
+
+  // Cancel editing a draft and return to a blank new invoice
+  const handleCancelDraftEdit = () => {
+    setEditingDraftId(null);
+    setInvoiceForm(createEmptyInvoiceForm(generateNextInvoiceNumber(invoices)));
   };
 
   // Save & Generate Invoice (persists to Firestore and deducts inventory)
@@ -154,8 +235,9 @@ export const BillingPage = () => {
       const newInvoiceRecord = {
         invoiceNumber: invoiceForm.invoiceNumber,
         customer: cleanCustomer,
+        customerId: invoiceForm.customerId || '',
         customerName: rawCustomer,
-        customerPhone: invoiceForm.customerPhone || '077 233 1190',
+        customerPhone: invoiceForm.customerPhone || '',
         initials: initials,
         avatarBg: 'bg-[#15803d]',
         date: 'Today',
@@ -167,22 +249,30 @@ export const BillingPage = () => {
         numericAmount: invoiceForm.totalDue,
         status: 'Paid',
         statusVariant: 'paid',
+        isDraft: false,
         paymentMethod: invoiceForm.paymentMethod || 'Cash',
+        linkedOrderIds: invoiceForm.linkedOrderIds || [],
+        linkedPrintJobIds: invoiceForm.linkedPrintJobIds || [],
         items: validItems,
         subtotal: invoiceForm.subtotal,
         discount: invoiceForm.discount,
         totalDue: invoiceForm.totalDue,
       };
 
-      // Save to Cloud Firestore & deduct inventory
+      // Save to Cloud Firestore & deduct inventory (updates draft in-place if editing a draft)
       const created = await createInvoice(newInvoiceRecord);
 
       // Open receipt modal for preview / printing
       setActiveReceipt(created);
       setIsReceiptOpen(true);
-      showToast(`Invoice ${invoiceForm.invoiceNumber} saved & stock deducted!`);
+      showToast(
+        editingDraftId
+          ? `Draft ${invoiceForm.invoiceNumber} finalized as Paid & stock deducted!`
+          : `Invoice ${invoiceForm.invoiceNumber} saved & stock deducted!`
+      );
 
-      // Prepare next invoice form
+      // Clear draft edit mode and prepare next invoice form
+      setEditingDraftId(null);
       const nextInvNumber = generateNextInvoiceNumber([...invoices, created]);
       setInvoiceForm(createEmptyInvoiceForm(nextInvNumber));
     } catch (error) {
@@ -193,8 +283,14 @@ export const BillingPage = () => {
     }
   };
 
-  // Save as Draft
+  // Save as Draft (does not deduct stock; resets form cleanly to prevent duplicates)
   const handleSaveAsDraft = async () => {
+    const validItems = invoiceForm.items.filter((i) => i.description?.trim() !== '');
+    if (validItems.length === 0 && !invoiceForm.customerName?.trim()) {
+      showToast('Enter a customer or at least one line item before saving a draft.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const rawCustomer = invoiceForm.customerName || 'General Customer';
@@ -220,8 +316,9 @@ export const BillingPage = () => {
       const draftRecord = {
         invoiceNumber: invoiceForm.invoiceNumber,
         customer: cleanCustomer,
+        customerId: invoiceForm.customerId || '',
         customerName: rawCustomer,
-        customerPhone: invoiceForm.customerPhone || '077 233 1190',
+        customerPhone: invoiceForm.customerPhone || '',
         initials: initials,
         avatarBg: 'bg-[#64748b]',
         date: 'Today',
@@ -234,7 +331,9 @@ export const BillingPage = () => {
         status: 'Pending',
         statusVariant: 'pending',
         paymentMethod: invoiceForm.paymentMethod || 'Cash',
-        items: invoiceForm.items.filter((i) => i.description?.trim() !== ''),
+        linkedOrderIds: invoiceForm.linkedOrderIds || [],
+        linkedPrintJobIds: invoiceForm.linkedPrintJobIds || [],
+        items: validItems,
         subtotal: invoiceForm.subtotal,
         discount: invoiceForm.discount,
         totalDue: invoiceForm.totalDue,
@@ -242,25 +341,15 @@ export const BillingPage = () => {
       };
 
       const created = await createInvoice(draftRecord);
-      showToast(`Invoice ${invoiceForm.invoiceNumber} saved as draft.`);
+      showToast(
+        editingDraftId
+          ? `Draft ${invoiceForm.invoiceNumber} updated.`
+          : `Invoice ${invoiceForm.invoiceNumber} saved as draft.`
+      );
 
+      setEditingDraftId(null);
       const nextInvNumber = generateNextInvoiceNumber([...invoices, created]);
-      setInvoiceForm({
-        ...initialInvoiceFormState,
-        invoiceNumber: nextInvNumber,
-        items: [
-          {
-            id: `item-${Date.now()}`,
-            description: '',
-            qty: 1,
-            rate: 0,
-            amount: 0,
-          },
-        ],
-        subtotal: 0,
-        discount: 0,
-        totalDue: 0,
-      });
+      setInvoiceForm(createEmptyInvoiceForm(nextInvNumber));
     } catch (error) {
       console.error('Error saving draft:', error);
       showToast('Error saving draft invoice.');
@@ -302,6 +391,10 @@ export const BillingPage = () => {
             invoiceData={invoiceForm}
             inventoryItems={inventoryItems}
             customers={customers}
+            orders={orders}
+            printJobs={printJobs}
+            isEditingDraft={!!editingDraftId}
+            onCancelDraftEdit={handleCancelDraftEdit}
             isSubmitting={isSubmitting}
             onUpdateInvoice={setInvoiceForm}
             onSaveAndGenerate={handleSaveAndGenerate}
