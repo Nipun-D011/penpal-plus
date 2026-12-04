@@ -6,10 +6,6 @@ import RecentInvoicesList from '../components/RecentInvoicesList';
 import ReceiptModal from '../components/ReceiptModal';
 import ViewAllInvoicesModal from '../components/ViewAllInvoicesModal';
 import {
-  mockRecentInvoices,
-  initialInvoiceFormState,
-} from '../data/mockBillingData';
-import {
   subscribeToInvoices,
   createInvoice,
   generateNextInvoiceNumber,
@@ -17,11 +13,31 @@ import {
 import { subscribeToInventory } from '../../../services/inventoryService';
 import { subscribeToCustomers } from '../../../services/customerService';
 
+const createEmptyInvoiceForm = (invoiceNumber = 'INV-2026-0001') => ({
+  invoiceNumber,
+  customerName: '',
+  customerId: '',
+  customerPhone: '',
+  paymentMethod: 'Cash',
+  items: [
+    {
+      id: `item-${Date.now()}`,
+      description: '',
+      qty: 1,
+      rate: 0,
+      amount: 0,
+    },
+  ],
+  subtotal: 0,
+  discount: 0,
+  totalDue: 0,
+});
+
 export const BillingPage = () => {
-  const [invoices, setInvoices] = useState(mockRecentInvoices);
+  const [invoices, setInvoices] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [invoiceForm, setInvoiceForm] = useState(initialInvoiceFormState);
+  const [invoiceForm, setInvoiceForm] = useState(() => createEmptyInvoiceForm());
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isViewAllOpen, setIsViewAllOpen] = useState(false);
@@ -34,21 +50,17 @@ export const BillingPage = () => {
     setLoading(true);
     const unsubscribe = subscribeToInvoices(
       (liveInvoices) => {
-        if (liveInvoices && liveInvoices.length > 0) {
-          setInvoices(liveInvoices);
-          // Set invoice number to next available sequence
-          setInvoiceForm((prev) => ({
-            ...prev,
-            invoiceNumber: generateNextInvoiceNumber(liveInvoices),
-          }));
-        } else {
-          setInvoices(mockRecentInvoices);
-        }
+        const list = liveInvoices || [];
+        setInvoices(list);
+        setInvoiceForm((prev) => ({
+          ...prev,
+          invoiceNumber: generateNextInvoiceNumber(list),
+        }));
         setLoading(false);
       },
       (error) => {
         console.error('Error listening to live invoices:', error);
-        setInvoices(mockRecentInvoices);
+        setInvoices([]);
         setLoading(false);
       }
     );
@@ -172,22 +184,7 @@ export const BillingPage = () => {
 
       // Prepare next invoice form
       const nextInvNumber = generateNextInvoiceNumber([...invoices, created]);
-      setInvoiceForm({
-        ...initialInvoiceFormState,
-        invoiceNumber: nextInvNumber,
-        items: [
-          {
-            id: `item-${Date.now()}`,
-            description: '',
-            qty: 1,
-            rate: 0,
-            amount: 0,
-          },
-        ],
-        subtotal: 0,
-        discount: 0,
-        totalDue: 0,
-      });
+      setInvoiceForm(createEmptyInvoiceForm(nextInvNumber));
     } catch (error) {
       console.error('Error saving invoice:', error);
       showToast('Error saving invoice. Please try again.');

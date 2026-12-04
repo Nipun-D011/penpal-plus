@@ -5,7 +5,7 @@ import OrderFilters from '../components/OrderFilters';
 import OrdersTable from '../components/OrdersTable';
 import OrderDetailProgressCard from '../components/OrderDetailProgressCard';
 import NewOrderModal from '../components/NewOrderModal';
-import { mockOrderStatusTabs, mockOrders } from '../data/mockOrderData';
+import { mockOrderStatusTabs } from '../data/mockOrderData';
 import {
   subscribeToOrders,
   createOrder,
@@ -13,8 +13,8 @@ import {
 } from '../../../services/orderService';
 
 export const OrdersPage = () => {
-  const [orders, setOrders] = useState(mockOrders);
-  const [selectedOrderId, setSelectedOrderId] = useState(mockOrders[0]?.id || null);
+  const [orders, setOrders] = useState([]);
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [activeTab, setActiveTab] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -23,12 +23,11 @@ export const OrdersPage = () => {
   useEffect(() => {
     const unsubscribe = subscribeToOrders(
       (firestoreOrders) => {
-        if (firestoreOrders && firestoreOrders.length > 0) {
-          setOrders(firestoreOrders);
-        }
+        setOrders(firestoreOrders || []);
       },
       (error) => {
         console.error('Firestore customer orders subscription error:', error);
+        setOrders([]);
       }
     );
 

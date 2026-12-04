@@ -4,15 +4,14 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import CustomerListTable from '../components/CustomerListTable';
 import CustomerProfilePanel from '../components/CustomerProfilePanel';
 import AddCustomerModal from '../components/AddCustomerModal';
-import { mockCustomers } from '../data/mockCustomerData';
 import {
   subscribeToCustomers,
   addCustomer,
 } from '../../../services/customerService';
 
 export const CustomersPage = () => {
-  const [customers, setCustomers] = useState(mockCustomers);
-  const [selectedCustomerId, setSelectedCustomerId] = useState(mockCustomers[0]?.id || null);
+  const [customers, setCustomers] = useState([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,23 +21,19 @@ export const CustomersPage = () => {
     setLoading(true);
     const unsubscribe = subscribeToCustomers(
       (liveCustomers) => {
-        if (liveCustomers && liveCustomers.length > 0) {
-          setCustomers(liveCustomers);
-          // Keep selection valid
-          setSelectedCustomerId((prevId) => {
-            if (prevId && liveCustomers.some((c) => c.id === prevId)) {
-              return prevId;
-            }
-            return liveCustomers[0]?.id || null;
-          });
-        } else {
-          setCustomers(mockCustomers);
-        }
+        const list = liveCustomers || [];
+        setCustomers(list);
+        setSelectedCustomerId((prevId) => {
+          if (prevId && list.some((c) => c.id === prevId)) {
+            return prevId;
+          }
+          return list[0]?.id || null;
+        });
         setLoading(false);
       },
       (error) => {
         console.error('Error listening to customers:', error);
-        setCustomers(mockCustomers);
+        setCustomers([]);
         setLoading(false);
       }
     );

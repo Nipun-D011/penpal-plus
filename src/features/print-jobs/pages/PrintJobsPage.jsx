@@ -7,7 +7,6 @@ import NewJobModal from '../components/NewJobModal';
 import JobDetailModal from '../components/JobDetailModal';
 import {
   mockPrintJobColumns,
-  mockPrintJobs,
   mockStaffOptions,
   mockJobTypeOptions,
   mockDueOptions,
@@ -20,7 +19,7 @@ import {
 } from '../../../services/printJobService';
 
 export const PrintJobsPage = () => {
-  const [jobs, setJobs] = useState(mockPrintJobs);
+  const [jobs, setJobs] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState('All staff');
   const [selectedType, setSelectedType] = useState('All job types');
   const [selectedDue, setSelectedDue] = useState('Due: any time');
@@ -32,12 +31,11 @@ export const PrintJobsPage = () => {
   useEffect(() => {
     const unsubscribe = subscribeToPrintJobs(
       (firestoreJobs) => {
-        if (firestoreJobs && firestoreJobs.length > 0) {
-          setJobs(firestoreJobs);
-        }
+        setJobs(firestoreJobs || []);
       },
       (error) => {
         console.error('Firestore print jobs subscription error:', error);
+        setJobs([]);
       }
     );
 

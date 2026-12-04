@@ -17,25 +17,33 @@ export const TopSellingItemsTable = ({ items = [], title = 'Top selling items th
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                className="hover:bg-slate-50/70 transition-colors"
-              >
-                <td className="py-3.5 pr-4 text-sm font-medium text-slate-800">
-                  {item.name}
-                </td>
-                <td className="py-3.5 px-4 text-sm text-slate-500">
-                  {item.category}
-                </td>
-                <td className="py-3.5 px-4 text-sm font-medium text-slate-700 text-right">
-                  {item.unitsSold.toLocaleString()}
-                </td>
-                <td className="py-3.5 pl-4 text-sm font-semibold text-slate-900 text-right">
-                  {item.revenue}
+            {items.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-8 text-center text-sm text-slate-400">
+                  No sales recorded yet. Create invoices in Billing to populate top selling items.
                 </td>
               </tr>
-            ))}
+            ) : (
+              items.map((item) => (
+                <tr
+                  key={item.id}
+                  className="hover:bg-slate-50/70 transition-colors"
+                >
+                  <td className="py-3.5 pr-4 text-sm font-medium text-slate-800">
+                    {item.name}
+                  </td>
+                  <td className="py-3.5 px-4 text-sm text-slate-500">
+                    {item.category}
+                  </td>
+                  <td className="py-3.5 px-4 text-sm font-medium text-slate-700 text-right">
+                    {item.unitsSold.toLocaleString()}
+                  </td>
+                  <td className="py-3.5 pl-4 text-sm font-semibold text-slate-900 text-right">
+                    {item.revenue}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

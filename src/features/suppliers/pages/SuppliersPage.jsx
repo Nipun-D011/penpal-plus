@@ -4,14 +4,13 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import SupplierListTable from '../components/SupplierListTable';
 import AddSupplierModal from '../components/AddSupplierModal';
 import SupplierDetailModal from '../components/SupplierDetailModal';
-import { mockSuppliers } from '../data/mockSupplierData';
 import {
   subscribeToSuppliers,
   addSupplier,
 } from '../../../services/supplierService';
 
 export const SuppliersPage = () => {
-  const [suppliers, setSuppliers] = useState(mockSuppliers);
+  const [suppliers, setSuppliers] = useState([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -22,16 +21,12 @@ export const SuppliersPage = () => {
     setLoading(true);
     const unsubscribe = subscribeToSuppliers(
       (liveSuppliers) => {
-        if (liveSuppliers && liveSuppliers.length > 0) {
-          setSuppliers(liveSuppliers);
-        } else {
-          setSuppliers(mockSuppliers);
-        }
+        setSuppliers(liveSuppliers || []);
         setLoading(false);
       },
       (error) => {
         console.error('Error listening to suppliers:', error);
-        setSuppliers(mockSuppliers);
+        setSuppliers([]);
         setLoading(false);
       }
     );

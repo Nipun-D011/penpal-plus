@@ -4,11 +4,6 @@ import CustomerLiveTracker from '../components/CustomerLiveTracker';
 import CustomerOrdersList from '../components/CustomerOrdersList';
 import CustomerReceiptModal from '../components/CustomerReceiptModal';
 import Card from '../../../components/common/Card';
-import {
-  mockPortalCustomers,
-  mockCustomerOrders,
-  mockCustomerInvoices,
-} from '../data/mockCustomerPortalData';
 import { subscribeToCustomers } from '../../../services/customerService';
 import { subscribeToOrders, getStatusStep } from '../../../services/orderService';
 import { subscribeToPrintJobs } from '../../../services/printJobService';
@@ -25,9 +20,23 @@ import {
   Clock,
 } from 'lucide-react';
 
+const EMPTY_CUSTOMER_PROFILE = {
+  id: 'none',
+  name: 'No Customer Profile',
+  email: '',
+  phone: '-',
+  address: 'Kurunegala',
+  memberSince: '-',
+  loyaltyTier: 'Standard',
+  totalOrders: 0,
+  totalSpent: 'Rs. 0',
+  avatarInitials: 'PP',
+  avatarBg: 'bg-[#dfa84a] text-[#131d33]',
+};
+
 export const CustomerPortalPage = () => {
   const { user } = useAuth();
-  const [customersList, setCustomersList] = useState(mockPortalCustomers);
+  const [customersList, setCustomersList] = useState([]);
   const [activeTab, setActiveTab] = useState('tracking'); // 'tracking', 'history', 'invoices', 'profile'
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
@@ -65,32 +74,30 @@ export const CustomerPortalPage = () => {
   // Subscribe to live Firestore collections
   useEffect(() => {
     const unsubCustomers = subscribeToCustomers((data) => {
-      if (data && data.length > 0) {
-        const mapped = data.map((c) => {
-          const nameParts = (c.name || '').trim().split(' ').filter(Boolean);
-          const initials =
-            c.initials ||
-            (nameParts.length > 1
-              ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
-              : (c.name || 'CP').slice(0, 2).toUpperCase());
+      const mapped = (data || []).map((c) => {
+        const nameParts = (c.name || '').trim().split(' ').filter(Boolean);
+        const initials =
+          c.initials ||
+          (nameParts.length > 1
+            ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+            : (c.name || 'CP').slice(0, 2).toUpperCase());
 
-          return {
-            ...c,
-            id: c.id,
-            name: c.name,
-            email: c.email || `${c.name?.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-            phone: c.phone || '077 233 1190',
-            address: c.city ? `Kurunegala (${c.city})` : 'Kurunegala',
-            memberSince: c.customerSince ? `Since ${c.customerSince}` : 'March 2023',
-            loyaltyTier: c.ordersCount > 15 ? 'Gold Member' : 'Regular Customer',
-            totalOrders: c.ordersCount || 0,
-            totalSpent: c.totalSpent || 'Rs. 0',
-            avatarInitials: initials,
-            avatarBg: c.avatarBg || 'bg-[#dfa84a] text-[#131d33]',
-          };
-        });
-        setCustomersList(mapped);
-      }
+        return {
+          ...c,
+          id: c.id,
+          name: c.name,
+          email: c.email || '',
+          phone: c.phone || '-',
+          address: c.address || (c.city ? `Kurunegala (${c.city})` : 'Kurunegala'),
+          memberSince: c.customerSince ? `Since ${c.customerSince}` : 'Since 2026',
+          loyaltyTier: c.ordersCount > 15 ? 'Gold Member' : 'Regular Customer',
+          totalOrders: c.ordersCount || 0,
+          totalSpent: c.totalSpent || 'Rs. 0',
+          avatarInitials: initials,
+          avatarBg: c.avatarBg || 'bg-[#dfa84a] text-[#131d33]',
+        };
+      });
+      setCustomersList(mapped);
     });
 
     const unsubOrders = subscribeToOrders((data) => setLiveOrders(data || []));
@@ -134,10 +141,10 @@ export const CustomerPortalPage = () => {
           (userName && c.name && c.name.toLowerCase().trim() === userName)
       );
 
-      return matched || currentAuthCustomer || mockPortalCustomers[0];
+      return matched || currentAuthCustomer || EMPTY_CUSTOMER_PROFILE;
     }
 
-    return displayCustomersList[0] || mockPortalCustomers[0];
+    return displayCustomersList[0] || currentAuthCustomer || EMPTY_CUSTOMER_PROFILE;
   }, [displayCustomersList, user, currentAuthCustomer]);
 
   // Combine live orders and print jobs into unified portal format
@@ -284,42 +291,22 @@ export const CustomerPortalPage = () => {
       });
     });
 
-    if (combined.length === 0) {
-      return mockCustomerOrders;
-    }
-
     return combined;
   }, [liveOrders, livePrintJobs]);
 
   // Orders specifically for this customer
   const customerOrders = useMemo(() => {
-    const isKumariDemo =
-      activeCustomer.id === 'cust-1' ||
-      (activeCustomer.email && activeCustomer.email.toLowerCase() === 'kumari.fonseka@gmail.com');
-
-    const filtered = allPortalOrders.filter(
+    return allPortalOrders.filter(
       (o) =>
         o.customerId === activeCustomer.id ||
         (o.customerName &&
           activeCustomer.name &&
           o.customerName.toLowerCase().includes(activeCustomer.name.toLowerCase()))
     );
-    if (filtered.length > 0) return filtered;
-
-    // Only fallback to mock orders if this is explicitly the Kumari Fonseka demo account
-    if (isKumariDemo) {
-      return mockCustomerOrders.filter((o) => o.customerId === 'cust-1');
-    }
-
-    return [];
   }, [allPortalOrders, activeCustomer]);
 
   // Invoices specifically for this customer
   const customerInvoices = useMemo(() => {
-    const isKumariDemo =
-      activeCustomer.id === 'cust-1' ||
-      (activeCustomer.email && activeCustomer.email.toLowerCase() === 'kumari.fonseka@gmail.com');
-
     const liveFiltered = liveInvoices.filter(
       (inv) =>
         inv.customerId === activeCustomer.id ||
@@ -328,29 +315,21 @@ export const CustomerPortalPage = () => {
           inv.customer.toLowerCase().includes(activeCustomer.name.toLowerCase()))
     );
 
-    if (liveFiltered.length > 0) {
-      return liveFiltered.map((inv) => ({
-        id: inv.invoiceNumber || inv.id,
-        customerId: activeCustomer.id,
-        orderRef: inv.orderRef || 'INV-REF',
-        date: inv.date || 'Today',
-        amount: inv.amount || `Rs. ${inv.numericAmount || inv.totalDue || 0}`,
-        paymentMethod: inv.paymentMethod || 'Cash',
-        status: inv.status || 'Paid',
-        items: (inv.items || []).map((it) => ({
-          name: it.description || 'Service',
-          qty: it.qty || 1,
-          rate: `Rs. ${it.rate || 0}`,
-          total: `Rs. ${it.amount || 0}`,
-        })),
-      }));
-    }
-
-    if (isKumariDemo) {
-      return mockCustomerInvoices.filter((inv) => inv.customerId === 'cust-1');
-    }
-
-    return [];
+    return liveFiltered.map((inv) => ({
+      id: inv.invoiceNumber || inv.id,
+      customerId: activeCustomer.id,
+      orderRef: inv.orderRef || 'INV-REF',
+      date: inv.date || 'Today',
+      amount: inv.amount || `Rs. ${inv.numericAmount || inv.totalDue || 0}`,
+      paymentMethod: inv.paymentMethod || 'Cash',
+      status: inv.status || 'Paid',
+      items: (inv.items || []).map((it) => ({
+        name: it.description || 'Service',
+        qty: it.qty || 1,
+        rate: `Rs. ${it.rate || 0}`,
+        total: `Rs. ${it.amount || 0}`,
+      })),
+    }));
   }, [liveInvoices, activeCustomer]);
 
   const activeOrdersCount = customerOrders.filter(

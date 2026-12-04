@@ -97,43 +97,69 @@ export const calculateDashboardMetrics = ({
     reorderAt: item.reorderLevel,
   }));
 
-  // 8. Weekly Sales Overview
-  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const baseWeeklySales = [
-    { day: 'Mon', sales: 42000, color: '#131e36' },
-    { day: 'Tue', sales: 58000, color: '#131e36' },
-    { day: 'Wed', sales: 36000, color: '#131e36' },
-    { day: 'Thu', sales: 68000, color: '#131e36' },
-    { day: 'Fri', sales: 52000, color: '#131e36' },
-    { day: 'Sat', sales: totalSales > 70000 ? totalSales : 78000, color: '#e8a838', isHighlight: true },
-    { day: 'Sun', sales: 62000, color: '#131e36' },
-  ];
+  // 8. Weekly Sales Overview (live totals per weekday Mon-Sun)
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const orderedDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const todayDayName = dayNames[new Date().getDay()];
+  const salesByDay = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
+
+  invoices.forEach((inv) => {
+    const amt =
+      Number(inv.numericAmount) ||
+      Number(inv.totalDue) ||
+      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      0;
+
+    let d = null;
+    if (inv.createdAt?.toDate) {
+      d = inv.createdAt.toDate();
+    } else if (inv.createdAt?.seconds) {
+      d = new Date(inv.createdAt.seconds * 1000);
+    } else if (inv.fullDate) {
+      const parsed = new Date(inv.fullDate.split('·')[0].trim());
+      if (!Number.isNaN(parsed.getTime())) d = parsed;
+    }
+    const key = d ? dayNames[d.getDay()] : todayDayName;
+    if (salesByDay[key] !== undefined) {
+      salesByDay[key] += amt;
+    }
+  });
+
+  const liveWeeklySales = orderedDays.map((day) => ({
+    day,
+    sales: salesByDay[day],
+    color: day === todayDayName ? '#e8a838' : '#131e36',
+    isHighlight: day === todayDayName,
+  }));
 
   return {
     metrics: {
       todaySales: {
         amount: todaySalesFormatted,
-        subtext: todaySalesCount > 0 ? `${todaySalesCount} orders today` : '+12% vs. yesterday',
-        isPositive: true,
+        subtext:
+          todaySalesCount > 0
+            ? `${todaySalesCount} invoice${todaySalesCount === 1 ? '' : 's'} today`
+            : `${invoices.length} total invoice${invoices.length === 1 ? '' : 's'}`,
+        isPositive: totalSales > 0,
       },
       activePrintJobs: {
-        count: activeJobs.length || printJobs.length,
-        subtext: `${dueTodayJobs.length || 6} due today`,
+        count: activeJobs.length,
+        subtext: `${dueTodayJobs.length} due today`,
       },
       lowStockItems: {
         count: lowStockList.length,
-        subtext: 'needs reorder',
+        subtext: lowStockList.length > 0 ? 'needs reorder' : 'all stock healthy',
         isAlert: lowStockList.length > 0,
       },
       pendingOrders: {
-        count: pendingOrdersList.length || orders.length,
-        subtext: `${newOrdersCount || 4} awaiting confirmation`,
+        count: pendingOrdersList.length,
+        subtext: `${newOrdersCount} awaiting confirmation`,
       },
     },
-    weeklySalesData: baseWeeklySales,
+    weeklySalesData: liveWeeklySales,
     printJobStatus: printJobStatuses,
-    recentOrders: recentOrders.length > 0 ? recentOrders : null,
-    lowStockAlerts: lowStockAlerts.length > 0 ? lowStockAlerts : null,
+    recentOrders,
+    lowStockAlerts,
   };
 };
 
@@ -143,7 +169,6 @@ export const calculateDashboardMetrics = ({
 export const calculateReportsMetrics = ({
   invoices = [],
   orders = [],
-  inventory = [],
   timeframe = 'monthly',
 }) => {
   // Total Revenue from invoices
@@ -163,12 +188,11 @@ export const calculateReportsMetrics = ({
   const itemSalesMap = new Map();
 
   invoices.forEach((inv) => {
-    if (Array.isArray(inv.items)) {
+    if (Array.isArray(inv.items) && inv.items.length > 0) {
       inv.items.forEach((item) => {
         const itemAmt = Number(item.amount) || (Number(item.qty) || 1) * (Number(item.rate) || 0);
         const desc = item.description || 'General Item';
 
-        // Check if item is printing service vs inventory retail
         const isPrint =
           desc.toLowerCase().includes('print') ||
           desc.toLowerCase().includes('lamination') ||
@@ -184,21 +208,29 @@ export const calculateReportsMetrics = ({
           retailRev += itemAmt;
         }
 
-        // Tally items
         const currentItem = itemSalesMap.get(desc) || {
           name: desc,
           unitsSold: 0,
           revenue: 0,
-          category: isPrint ? 'Printing services' : 'Stationery',
+          category: isPrint ? 'Printing services' : 'Stationery & Books',
         };
         currentItem.unitsSold += Number(item.qty) || 1;
         currentItem.revenue += itemAmt;
         itemSalesMap.set(desc, currentItem);
 
-        // Tally categories
         const catName = isPrint ? 'Printing services' : 'Stationery & Books';
         categoryMap.set(catName, (categoryMap.get(catName) || 0) + itemAmt);
       });
+    } else {
+      const invAmt =
+        Number(inv.numericAmount) ||
+        Number(inv.totalDue) ||
+        Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+        0;
+      retailRev += invAmt;
+      if (invAmt > 0) {
+        categoryMap.set('Retail Sales', (categoryMap.get('Retail Sales') || 0) + invAmt);
+      }
     }
   });
 
@@ -211,6 +243,58 @@ export const calculateReportsMetrics = ({
     if (val >= 1000) return `Rs. ${(val / 1000).toFixed(1)}K`;
     return `Rs. ${val.toLocaleString()}`;
   };
+
+  // Build 6-month revenue trend from live invoices
+  const now = new Date();
+  const trendMonths = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    trendMonths.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      month: d.toLocaleDateString('en-GB', { month: 'short' }),
+      amount: 0,
+      isCurrent: i === 0,
+    });
+  }
+
+  invoices.forEach((inv) => {
+    const amt =
+      Number(inv.numericAmount) ||
+      Number(inv.totalDue) ||
+      Number(String(inv.amount || '0').replace(/[^0-9.]/g, '')) ||
+      0;
+    let d = now;
+    if (inv.createdAt?.toDate) {
+      d = inv.createdAt.toDate();
+    } else if (inv.createdAt?.seconds) {
+      d = new Date(inv.createdAt.seconds * 1000);
+    }
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const slot = trendMonths.find((m) => m.key === key);
+    if (slot) {
+      slot.amount += amt;
+    }
+  });
+
+  const revenueTrend = trendMonths.map((m) => ({
+    month: m.month,
+    amount: m.amount,
+    displayAmount: formatCurrency(m.amount),
+    isCurrent: m.isCurrent,
+  }));
+
+  // Build category percentages from live revenue
+  const categoryColors = ['#131d33', '#dfa84a', '#3b82f6', '#f97316'];
+  const totalCatRev = Array.from(categoryMap.values()).reduce((a, b) => a + b, 0);
+  const revenueByCategory = Array.from(categoryMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, amount], idx) => ({
+      id: `cat-${idx + 1}`,
+      name,
+      amount,
+      percentage: totalCatRev > 0 ? Math.round((amount / totalCatRev) * 100) : 0,
+      color: categoryColors[idx % categoryColors.length],
+    }));
 
   const topSellingItems = Array.from(itemSalesMap.values())
     .sort((a, b) => b.revenue - a.revenue)
@@ -228,42 +312,46 @@ export const calculateReportsMetrics = ({
       timeframe === 'daily'
         ? 'Today'
         : timeframe === 'yearly'
-        ? `${new Date().getFullYear()}`
-        : `${new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`,
+        ? `${now.getFullYear()}`
+        : `${now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`,
+    trendTitle: 'Revenue trend – last 6 months',
+    topItemsTitle: `Top selling items (${timeframe})`,
     metrics: [
       {
         id: 'total-revenue',
         title: 'Total revenue',
-        value: totalRev > 0 ? formatCurrency(totalRev) : 'Rs. 1.24M',
-        rawAmount: totalRev || 1240000,
-        change: '8.4%',
-        period: 'vs. last month',
+        value: formatCurrency(totalRev),
+        rawAmount: totalRev,
+        change: `${invoices.length} invoices`,
+        period: '',
         trend: 'up',
       },
       {
         id: 'print-job-revenue',
         title: 'Print job revenue',
-        value: printRev > 0 ? formatCurrency(printRev) : 'Rs. 612K',
-        rawAmount: printRev || 612000,
-        change: '5.1%',
+        value: formatCurrency(printRev),
+        rawAmount: printRev,
+        change: totalRev > 0 ? `${Math.round((printRev / totalRev) * 100)}% share` : '0% share',
         trend: 'up',
       },
       {
         id: 'retail-sales',
         title: 'Retail sales',
-        value: retailRev > 0 ? formatCurrency(retailRev) : 'Rs. 628K',
-        rawAmount: retailRev || 628000,
-        change: '11.9%',
+        value: formatCurrency(retailRev),
+        rawAmount: retailRev,
+        change: totalRev > 0 ? `${Math.round((retailRev / totalRev) * 100)}% share` : '0% share',
         trend: 'up',
       },
       {
         id: 'orders-fulfilled',
         title: 'Orders fulfilled',
-        value: ordersFulfilled > 0 ? String(ordersFulfilled) : `${orders.length || 486}`,
-        change: '2.3%',
+        value: String(ordersFulfilled),
+        change: `${orders.length} total orders`,
         trend: 'up',
       },
     ],
-    topSellingItems: topSellingItems.length > 0 ? topSellingItems : null,
+    revenueTrend,
+    revenueByCategory,
+    topSellingItems,
   };
 };

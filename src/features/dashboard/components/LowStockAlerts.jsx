@@ -33,19 +33,27 @@ export const LowStockAlerts = ({ items }) => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100/80">
-            {items.map((item) => (
-              <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                <td className="py-3 font-medium text-slate-800">
-                  {item.name}
-                </td>
-                <td className="py-3 text-right pr-6 font-bold text-[#b83226]">
-                  {item.inStock}
-                </td>
-                <td className="py-3 text-right text-slate-500 font-medium">
-                  {item.reorderAt}
+            {items.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="py-8 text-center text-slate-400">
+                  All inventory items are adequately stocked.
                 </td>
               </tr>
-            ))}
+            ) : (
+              items.map((item) => (
+                <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 font-medium text-slate-800">
+                    {item.name}
+                  </td>
+                  <td className="py-3 text-right pr-6 font-bold text-[#b83226]">
+                    {item.inStock}
+                  </td>
+                  <td className="py-3 text-right text-slate-500 font-medium">
+                    {item.reorderAt}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

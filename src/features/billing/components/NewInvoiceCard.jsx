@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, ChevronDown, Check, Package, Sparkles } from 'lucide-react';
 import { paymentMethods, quickServiceCatalog } from '../data/mockBillingData';
-import { mockCustomers } from '../../customers/data/mockCustomerData';
 
 export const NewInvoiceCard = ({
   invoiceData,
@@ -12,7 +11,7 @@ export const NewInvoiceCard = ({
   onSaveAndGenerate,
   onSaveAsDraft,
 }) => {
-  const customerList = customers && customers.length > 0 ? customers : mockCustomers;
+  const customerList = customers || [];
   const [showCatalogDropdown, setShowCatalogDropdown] = useState(false);
   const [catalogTab, setCatalogTab] = useState('inventory'); // 'inventory' | 'services'
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
