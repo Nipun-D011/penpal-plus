@@ -4,6 +4,7 @@ export const SupplierListTable = ({
   suppliers,
   loading = false,
   onViewSupplier,
+  onEditSupplier,
 }) => {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -80,15 +81,26 @@ export const SupplierListTable = ({
                       )}
                     </td>
 
-                    {/* View Action Link */}
-                    <td className="py-4 px-6 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onViewSupplier(supplier)}
-                        className="text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors focus:outline-none hover:underline"
-                      >
-                        View
-                      </button>
+                    {/* View / Edit Action Links */}
+                    <td className="py-4 px-6 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => onViewSupplier(supplier)}
+                          className="text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors focus:outline-none hover:underline"
+                        >
+                          View
+                        </button>
+                        {onEditSupplier && (
+                          <button
+                            type="button"
+                            onClick={() => onEditSupplier(supplier)}
+                            className="text-xs font-semibold text-[#b87d2b] hover:text-[#131d33] transition-colors focus:outline-none hover:underline"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
