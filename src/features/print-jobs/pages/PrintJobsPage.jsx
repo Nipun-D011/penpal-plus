@@ -18,17 +18,33 @@ import {
   deletePrintJob,
 } from '../../../services/printJobService';
 import { subscribeToCustomers } from '../../../services/customerService';
+import { useAuth } from '../../../context/AuthContext';
 
 export const PrintJobsPage = () => {
+  const { user } = useAuth();
+  const isStaffUser = user?.role === 'Staff';
+  const currentUserName = (user?.name || user?.fullName || '').trim();
+
   const [jobs, setJobs] = useState([]);
   const [liveStaffNames, setLiveStaffNames] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [selectedStaff, setSelectedStaff] = useState('All staff');
+  const [selectedStaff, setSelectedStaff] = useState(() =>
+    user?.role === 'Staff' && currentUserName ? currentUserName : 'All staff'
+  );
   const [selectedType, setSelectedType] = useState('All job types');
   const [selectedDue, setSelectedDue] = useState('Due: any time');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [viewingJob, setViewingJob] = useState(null);
+
+  // Default staff filter to logged-in staff member's name (Admin stays on 'All staff')
+  useEffect(() => {
+    if (isStaffUser && currentUserName) {
+      setSelectedStaff(currentUserName);
+    } else if (user && !isStaffUser) {
+      setSelectedStaff('All staff');
+    }
+  }, [user?.uid, isStaffUser, currentUserName]);
 
   // Subscribe to real-time Firestore updates for print jobs, staff, and customers
   useEffect(() => {
@@ -70,8 +86,12 @@ export const PrintJobsPage = () => {
   }, []);
 
   const staffOptions = useMemo(() => {
-    return ['All staff', ...liveStaffNames];
-  }, [liveStaffNames]);
+    const combined =
+      isStaffUser && currentUserName && !liveStaffNames.includes(currentUserName)
+        ? [currentUserName, ...liveStaffNames]
+        : liveStaffNames;
+    return ['All staff', ...combined];
+  }, [liveStaffNames, isStaffUser, currentUserName]);
 
   // Filter jobs based on active filters
   const filteredJobs = useMemo(() => {

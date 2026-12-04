@@ -127,7 +127,7 @@ export const AppRoutes = () => {
         <Route
           path="/portal/orders"
           element={
-            <ProtectedRoute allowedRoles={['Customer', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Customer']}>
               <CustomerPortalPage />
             </ProtectedRoute>
           }
@@ -135,7 +135,7 @@ export const AppRoutes = () => {
         <Route
           path="/portal/invoices"
           element={
-            <ProtectedRoute allowedRoles={['Customer', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Customer']}>
               <CustomerPortalPage />
             </ProtectedRoute>
           }
@@ -143,13 +143,13 @@ export const AppRoutes = () => {
         <Route
           path="/portal/profile"
           element={
-            <ProtectedRoute allowedRoles={['Customer', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Customer']}>
               <CustomerPortalPage />
             </ProtectedRoute>
           }
         />
 
-        {/* Supplier Portal Routes - Restricted to Supplier & Admin */}
+        {/* Supplier Portal Routes - Restricted strictly to Supplier */}
         <Route
           path="/supplier"
           element={<Navigate to="/supplier/portal" replace />}
@@ -157,7 +157,7 @@ export const AppRoutes = () => {
         <Route
           path="/supplier/portal"
           element={
-            <ProtectedRoute allowedRoles={['Supplier', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Supplier']}>
               <SupplierPortalPage />
             </ProtectedRoute>
           }
@@ -165,7 +165,7 @@ export const AppRoutes = () => {
         <Route
           path="/supplier/purchase-orders"
           element={
-            <ProtectedRoute allowedRoles={['Supplier', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Supplier']}>
               <SupplierPortalPage />
             </ProtectedRoute>
           }
@@ -173,7 +173,7 @@ export const AppRoutes = () => {
         <Route
           path="/supplier/bills"
           element={
-            <ProtectedRoute allowedRoles={['Supplier', 'Admin']}>
+            <ProtectedRoute allowedRoles={['Supplier']}>
               <SupplierPortalPage />
             </ProtectedRoute>
           }
