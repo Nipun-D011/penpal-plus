@@ -6,7 +6,6 @@ import RevenueTrendChart from '../components/RevenueTrendChart';
 import RevenueByCategoryCard from '../components/RevenueByCategoryCard';
 import TopSellingItemsTable from '../components/TopSellingItemsTable';
 import ExportReportModal from '../components/ExportReportModal';
-import { mockReportsData } from '../data/mockReportsData';
 import { calculateReportsMetrics } from '../../../services/dashboardService';
 import { subscribeToInvoices } from '../../../services/billingService';
 import { subscribeToOrders } from '../../../services/orderService';
@@ -28,26 +27,13 @@ export const ReportsPage = () => {
     };
   }, []);
 
-  const baseData = mockReportsData.periods[timeframe] || mockReportsData.periods.monthly;
-
   const currentData = useMemo(() => {
-    if (invoices.length === 0 && orders.length === 0) {
-      return baseData;
-    }
-
-    const calculated = calculateReportsMetrics({
+    return calculateReportsMetrics({
       invoices,
       orders,
       timeframe,
     });
-
-    return {
-      ...baseData,
-      label: calculated.label || baseData.label,
-      metrics: calculated.metrics || baseData.metrics,
-      topSellingItems: calculated.topSellingItems || baseData.topSellingItems,
-    };
-  }, [invoices, orders, timeframe, baseData]);
+  }, [invoices, orders, timeframe]);
 
   const headerActions = (
     <button

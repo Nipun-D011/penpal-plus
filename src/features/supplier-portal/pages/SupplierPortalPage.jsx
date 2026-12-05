@@ -5,13 +5,8 @@ import SupplierPOTable from '../components/SupplierPOTable';
 import PODetailModal from '../components/PODetailModal';
 import SupplierBillsLedger from '../components/SupplierBillsLedger';
 import SupplierReorderAlerts from '../components/SupplierReorderAlerts';
-import {
-  mockPortalSuppliers,
-  mockSupplierPurchaseOrders,
-  mockSupplierBills,
-  mockSupplierLowStockAlerts,
-} from '../data/mockSupplierPortalData';
 import { subscribeToSuppliers } from '../../../services/supplierService';
+import { subscribeToInventory } from '../../../services/inventoryService';
 import {
   subscribeToPurchaseOrders,
   updatePurchaseOrderStatus,
@@ -27,14 +22,31 @@ import {
   Truck,
 } from 'lucide-react';
 
+const EMPTY_SUPPLIER_PROFILE = {
+  id: 'none',
+  name: 'No Supplier Profile',
+  category: '-',
+  contactPerson: '-',
+  phone: '-',
+  email: '',
+  address: '-',
+  paymentTerms: '-',
+  totalOrdersCount: 0,
+  totalBilledAmount: 'Rs. 0',
+  totalOutstanding: 'Rs. 0',
+  avatarInitials: 'SP',
+  avatarBg: 'bg-blue-700',
+};
+
 export const SupplierPortalPage = () => {
   const { user } = useAuth();
-  const [suppliersList, setSuppliersList] = useState(mockPortalSuppliers);
+  const [suppliersList, setSuppliersList] = useState([]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'bills', 'alerts', 'profile'
   const [selectedPO, setSelectedPO] = useState(null);
   const [poModalOpen, setPOModalOpen] = useState(false);
-  const [purchaseOrders, setPurchaseOrders] = useState(mockSupplierPurchaseOrders);
-  const [supplierBills, setSupplierBills] = useState(mockSupplierBills);
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [supplierBills, setSupplierBills] = useState([]);
+  const [liveInventory, setLiveInventory] = useState([]);
 
   // Synthesize supplier profile for authenticated user
   const currentAuthSupplier = useMemo(() => {
@@ -64,53 +76,52 @@ export const SupplierPortalPage = () => {
     };
   }, [user]);
 
-  // Subscribe to live suppliers, purchase orders, and vendor bills
+  // Subscribe to live suppliers, purchase orders, vendor bills, and inventory
   useEffect(() => {
     const unsubSuppliers = subscribeToSuppliers((liveSups) => {
-      if (liveSups && liveSups.length > 0) {
-        const mapped = liveSups.map((s) => ({
-          ...s,
-          id: s.id,
-          name: s.name,
-          category: s.category || 'Supplies',
-          contactPerson: s.contactPerson || s.contact,
-          phone: s.contact || s.phone,
-          email: s.email,
-          address: s.address,
-          paymentTerms: s.paymentTerms || 'Credit 30 Days',
-          totalOrdersCount: s.recentOrders?.length || 0,
-          totalBilledAmount: s.totalPurchases || 'Rs. 0',
-          totalOutstanding: s.outstanding || 'Rs. 0',
-          avatarInitials: s.name
-            ? s.name
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .slice(0, 2)
-                .toUpperCase()
-            : 'SP',
-          avatarBg: s.avatarBg || 'bg-blue-600 text-white',
-        }));
-        setSuppliersList(mapped);
-      }
+      const mapped = (liveSups || []).map((s) => ({
+        ...s,
+        id: s.id,
+        name: s.name,
+        category: s.category || 'Supplies',
+        contactPerson: s.contactPerson || s.contact,
+        phone: s.phone || s.contact || '-',
+        email: s.email || '',
+        address: s.address || '-',
+        paymentTerms: s.paymentTerms || 'Credit 30 Days',
+        totalOrdersCount: s.recentOrders?.length || 0,
+        totalBilledAmount: s.totalPurchases || 'Rs. 0',
+        totalOutstanding: s.outstanding || 'Rs. 0',
+        avatarInitials: s.name
+          ? s.name
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()
+          : 'SP',
+        avatarBg: s.avatarBg || 'bg-blue-600 text-white',
+      }));
+      setSuppliersList(mapped);
     });
 
     const unsubPOs = subscribeToPurchaseOrders((livePOs) => {
-      if (livePOs && livePOs.length > 0) {
-        setPurchaseOrders(livePOs);
-      }
+      setPurchaseOrders(livePOs || []);
     });
 
     const unsubBills = subscribeToSupplierBills((liveBills) => {
-      if (liveBills && liveBills.length > 0) {
-        setSupplierBills(liveBills);
-      }
+      setSupplierBills(liveBills || []);
+    });
+
+    const unsubInventory = subscribeToInventory((items) => {
+      setLiveInventory(items || []);
     });
 
     return () => {
       unsubSuppliers();
       unsubPOs();
       unsubBills();
+      unsubInventory();
     };
   }, []);
 
@@ -143,54 +154,31 @@ export const SupplierPortalPage = () => {
           (userName && s.name && s.name.toLowerCase().trim() === userName)
       );
 
-      return matched || currentAuthSupplier || mockPortalSuppliers[0];
+      return matched || currentAuthSupplier || EMPTY_SUPPLIER_PROFILE;
     }
 
-    return displaySuppliersList[0] || mockPortalSuppliers[0];
+    return displaySuppliersList[0] || currentAuthSupplier || EMPTY_SUPPLIER_PROFILE;
   }, [displaySuppliersList, user, currentAuthSupplier]);
 
   // Filter items for current supplier
   const supplierPOs = useMemo(() => {
-    const isSarasaviDemo =
-      activeSupplier.id === 'sup-1' ||
-      (activeSupplier.email && activeSupplier.email.toLowerCase() === 'orders@sarasavi.lk');
-
-    const filtered = purchaseOrders.filter(
+    return purchaseOrders.filter(
       (po) =>
         po.supplierId === activeSupplier.id ||
         (po.supplier &&
           activeSupplier.name &&
           po.supplier.toLowerCase().includes(activeSupplier.name.toLowerCase()))
     );
-    if (filtered.length > 0) return filtered;
-
-    if (isSarasaviDemo) {
-      return mockSupplierPurchaseOrders.filter((po) => po.supplierId === 'sup-1');
-    }
-
-    return [];
   }, [purchaseOrders, activeSupplier]);
 
   const currentSupplierBills = useMemo(() => {
-    const isSarasaviDemo =
-      activeSupplier.id === 'sup-1' ||
-      (activeSupplier.email && activeSupplier.email.toLowerCase() === 'orders@sarasavi.lk');
-
-    const filtered = supplierBills.filter(
+    return supplierBills.filter(
       (b) =>
         b.supplierId === activeSupplier.id ||
         (b.supplierName &&
           activeSupplier.name &&
           b.supplierName.toLowerCase().includes(activeSupplier.name.toLowerCase()))
     );
-
-    if (filtered.length > 0) return filtered;
-
-    if (isSarasaviDemo) {
-      return mockSupplierBills.filter((b) => b.supplierId === 'sup-1');
-    }
-
-    return [];
   }, [supplierBills, activeSupplier]);
 
   // Calculate bill metrics dynamically
@@ -214,10 +202,20 @@ export const SupplierPortalPage = () => {
   }, [currentSupplierBills]);
 
   const supplierAlerts = useMemo(() => {
-    return mockSupplierLowStockAlerts.filter(
-      (alert) => alert.supplierCategory === activeSupplier.category
-    );
-  }, [activeSupplier.category]);
+    return liveInventory
+      .filter((item) => (Number(item.stock) || 0) <= (Number(item.reorderLevel) || 0))
+      .map((item) => ({
+        id: item.id,
+        item: item.title,
+        sku: item.code || item.id,
+        category: item.category || 'General',
+        currentStock: Number(item.stock) || 0,
+        reorderLevel: Number(item.reorderLevel) || 0,
+        status: (Number(item.stock) || 0) === 0 ? 'Out of stock' : 'Low stock',
+        suggestedQty: Math.max((Number(item.reorderLevel) || 10) * 2 - (Number(item.stock) || 0), 10),
+        urgent: (Number(item.stock) || 0) <= Math.floor((Number(item.reorderLevel) || 10) / 2),
+      }));
+  }, [liveInventory]);
 
   const openPOCount = supplierPOs.filter(
     (po) => po.status === 'Issued' || po.status === 'Processing'

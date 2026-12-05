@@ -10,8 +10,6 @@ import {
   Users,
   Truck,
   Tag,
-  UserCheck,
-  Building2,
   X,
   LogOut,
   ChevronUp,
@@ -41,13 +39,6 @@ const NAV_GROUPS = [
     items: [
       { name: 'Customers', path: '/customers', icon: Users, roles: ['Admin', 'Staff'] },
       { name: 'Suppliers', path: '/suppliers', icon: Truck, roles: ['Admin', 'Staff'] },
-    ],
-  },
-  {
-    title: 'PORTALS',
-    items: [
-      { name: 'Customer portal', path: '/portal/orders', icon: UserCheck, roles: ['Admin', 'Customer'] },
-      { name: 'Supplier portal', path: '/supplier/portal', icon: Building2, roles: ['Admin', 'Supplier'] },
     ],
   },
   {

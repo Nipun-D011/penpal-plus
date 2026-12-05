@@ -7,42 +7,91 @@ import NewJobModal from '../components/NewJobModal';
 import JobDetailModal from '../components/JobDetailModal';
 import {
   mockPrintJobColumns,
-  mockPrintJobs,
-  mockStaffOptions,
   mockJobTypeOptions,
   mockDueOptions,
 } from '../data/mockPrintJobData';
 import {
   subscribeToPrintJobs,
+  subscribeToStaffMembers,
   createPrintJob,
   updatePrintJobStatus,
   deletePrintJob,
 } from '../../../services/printJobService';
+import { subscribeToCustomers } from '../../../services/customerService';
+import { useAuth } from '../../../context/AuthContext';
 
 export const PrintJobsPage = () => {
-  const [jobs, setJobs] = useState(mockPrintJobs);
-  const [selectedStaff, setSelectedStaff] = useState('All staff');
+  const { user } = useAuth();
+  const isStaffUser = user?.role === 'Staff';
+  const currentUserName = (user?.name || user?.fullName || '').trim();
+
+  const [jobs, setJobs] = useState([]);
+  const [liveStaffNames, setLiveStaffNames] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [selectedStaff, setSelectedStaff] = useState(() =>
+    user?.role === 'Staff' && currentUserName ? currentUserName : 'All staff'
+  );
   const [selectedType, setSelectedType] = useState('All job types');
   const [selectedDue, setSelectedDue] = useState('Due: any time');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [viewingJob, setViewingJob] = useState(null);
 
-  // Subscribe to real-time Firestore updates
+  // Default staff filter to logged-in staff member's name (Admin stays on 'All staff')
   useEffect(() => {
-    const unsubscribe = subscribeToPrintJobs(
+    if (isStaffUser && currentUserName) {
+      setSelectedStaff(currentUserName);
+    } else if (user && !isStaffUser) {
+      setSelectedStaff('All staff');
+    }
+  }, [user?.uid, isStaffUser, currentUserName]);
+
+  // Subscribe to real-time Firestore updates for print jobs, staff, and customers
+  useEffect(() => {
+    const unsubJobs = subscribeToPrintJobs(
       (firestoreJobs) => {
-        if (firestoreJobs && firestoreJobs.length > 0) {
-          setJobs(firestoreJobs);
-        }
+        setJobs(firestoreJobs || []);
       },
       (error) => {
         console.error('Firestore print jobs subscription error:', error);
+        setJobs([]);
       }
     );
 
-    return () => unsubscribe();
+    const unsubStaff = subscribeToStaffMembers(
+      (staffNames) => {
+        setLiveStaffNames(staffNames || []);
+      },
+      (error) => {
+        console.error('Firestore staff members subscription error:', error);
+        setLiveStaffNames([]);
+      }
+    );
+
+    const unsubCustomers = subscribeToCustomers(
+      (liveCustomers) => {
+        setCustomers(liveCustomers || []);
+      },
+      (error) => {
+        console.error('Firestore customers subscription error:', error);
+        setCustomers([]);
+      }
+    );
+
+    return () => {
+      unsubJobs();
+      unsubStaff();
+      unsubCustomers();
+    };
   }, []);
+
+  const staffOptions = useMemo(() => {
+    const combined =
+      isStaffUser && currentUserName && !liveStaffNames.includes(currentUserName)
+        ? [currentUserName, ...liveStaffNames]
+        : liveStaffNames;
+    return ['All staff', ...combined];
+  }, [liveStaffNames, isStaffUser, currentUserName]);
 
   // Filter jobs based on active filters
   const filteredJobs = useMemo(() => {
@@ -153,7 +202,7 @@ export const PrintJobsPage = () => {
       <PrintJobFilters
         selectedStaff={selectedStaff}
         onStaffChange={setSelectedStaff}
-        staffOptions={mockStaffOptions}
+        staffOptions={staffOptions}
         selectedType={selectedType}
         onTypeChange={setSelectedType}
         typeOptions={mockJobTypeOptions}
@@ -189,9 +238,10 @@ export const PrintJobsPage = () => {
         isOpen={isNewModalOpen}
         onClose={() => setIsNewModalOpen(false)}
         onAdd={handleAddNewJob}
-        staffOptions={mockStaffOptions}
+        staffOptions={staffOptions}
         jobTypeOptions={mockJobTypeOptions}
         columns={mockPrintJobColumns}
+        customers={customers}
       />
 
       {/* Job Details Modal */}

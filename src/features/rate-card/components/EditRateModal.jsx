@@ -24,7 +24,7 @@ const EditRateModalForm = ({ rateItem, onClose, onUpdate, onDelete }) => {
   const initialStdNum =
     rateItem.rawStandardRate !== undefined && rateItem.rawStandardRate !== null
       ? String(rateItem.rawStandardRate)
-      : rateItem.standardRate?.replace(/[^0-9.]/g, '') || '';
+      : rateItem.standardRate?.replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '') || '';
   const [standardRate, setStandardRate] = useState(initialStdNum);
 
   const initialHasBulk = Boolean(rateItem.bulkRate && rateItem.bulkRate !== '—');
@@ -34,7 +34,7 @@ const EditRateModalForm = ({ rateItem, onClose, onUpdate, onDelete }) => {
     rateItem.rawBulkRate !== undefined && rateItem.rawBulkRate !== null
       ? String(rateItem.rawBulkRate)
       : (rateItem.bulkRate
-          ? rateItem.bulkRate.split('(')[0]?.replace(/[^0-9.]/g, '')
+          ? rateItem.bulkRate.split('(')[0]?.replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')
           : '') || '';
   const [bulkRate, setBulkRate] = useState(initialBulkNum);
 

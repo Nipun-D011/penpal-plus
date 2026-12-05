@@ -5,13 +5,6 @@ import SalesOverviewChart from '../components/SalesOverviewChart';
 import PrintJobStatusCard from '../components/PrintJobStatusCard';
 import RecentOrdersTable from '../components/RecentOrdersTable';
 import LowStockAlerts from '../components/LowStockAlerts';
-import {
-  mockDashboardMetrics,
-  mockWeeklySalesData,
-  mockPrintJobStatus,
-  mockRecentOrders,
-  mockLowStockAlerts,
-} from '../data/mockDashboardData';
 import { calculateDashboardMetrics } from '../../../services/dashboardService';
 import { subscribeToInvoices } from '../../../services/billingService';
 import { subscribeToInventory } from '../../../services/inventoryService';
@@ -39,38 +32,14 @@ export const DashboardPage = () => {
     };
   }, []);
 
-  // Compute live dashboard metrics
+  // Compute live dashboard metrics directly from Firestore
   const liveData = useMemo(() => {
-    const hasData =
-      invoices.length > 0 ||
-      printJobs.length > 0 ||
-      inventory.length > 0 ||
-      orders.length > 0;
-
-    if (!hasData) {
-      return {
-        metrics: mockDashboardMetrics,
-        weeklySalesData: mockWeeklySalesData,
-        printJobStatus: mockPrintJobStatus,
-        recentOrders: mockRecentOrders,
-        lowStockAlerts: mockLowStockAlerts,
-      };
-    }
-
-    const calculated = calculateDashboardMetrics({
+    return calculateDashboardMetrics({
       invoices,
       printJobs,
       inventory,
       orders,
     });
-
-    return {
-      metrics: calculated.metrics || mockDashboardMetrics,
-      weeklySalesData: calculated.weeklySalesData || mockWeeklySalesData,
-      printJobStatus: calculated.printJobStatus || mockPrintJobStatus,
-      recentOrders: calculated.recentOrders || mockRecentOrders,
-      lowStockAlerts: calculated.lowStockAlerts || mockLowStockAlerts,
-    };
   }, [invoices, printJobs, inventory, orders]);
 
   // Formatted current date

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const OrdersTable = ({ orders, selectedOrderId, onSelectOrder }) => {
+export const OrdersTable = ({ orders, selectedOrderId, onSelectOrder, onViewOrder }) => {
   const getStatusBadge = (status) => {
     switch (status?.toLowerCase()) {
       case 'processing':
@@ -109,11 +109,12 @@ export const OrdersTable = ({ orders, selectedOrderId, onSelectOrder }) => {
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectOrder(order);
+                          if (onViewOrder) onViewOrder(order);
                         }}
-                        className={`text-xs font-medium transition-colors focus:outline-none ${
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-md transition-colors focus:outline-none ${
                           isSelected
-                            ? 'text-slate-900 font-semibold'
-                            : 'text-slate-500 hover:text-slate-900'
+                            ? 'text-[#131d33] bg-amber-100/80 hover:bg-amber-200/80'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                         }`}
                       >
                         View

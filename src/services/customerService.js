@@ -148,7 +148,7 @@ export const recordCustomerPurchase = async (customerId, invoice) => {
       // Extract numeric amount from invoice
       const invoiceAmt = Number(invoice.numericAmount || invoice.totalDue || 0);
       const rawCurrentSpent = Number(
-        String(current.totalSpent || '0').replace(/[^0-9.]/g, '')
+        String(current.totalSpent || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')
       ) || 0;
       const newTotalSpent = rawCurrentSpent + invoiceAmt;
 

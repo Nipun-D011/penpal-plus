@@ -69,6 +69,93 @@ export const updatePurchaseOrderStatus = async (poId, newStatus, timeline) => {
 };
 
 /**
+ * Creates a Purchase Order, its matching Supplier Bill, and updates Supplier totals in Firestore
+ */
+export const createPurchaseOrderWithBill = async ({ poData, billData }) => {
+  try {
+    const poId = poData.id || `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const billId = billData.id || `BILL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const poPayload = {
+      ...poData,
+      id: poId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    const billPayload = {
+      ...billData,
+      id: billId,
+      poRef: poId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    // 1. Write purchase_orders document
+    await setDoc(doc(db, PURCHASE_ORDERS_COLLECTION, poId), poPayload);
+
+    // 2. Write linked supplier_bills document
+    await setDoc(doc(db, SUPPLIER_BILLS_COLLECTION, billId), billPayload);
+
+    // 3. Update supplier totals and recentOrders summary
+    if (poData.supplierId) {
+      try {
+        const supRef = doc(db, SUPPLIERS_COLLECTION, poData.supplierId);
+        const supSnap = await getDoc(supRef);
+        if (supSnap.exists()) {
+          const current = supSnap.data();
+          const currentTotalRaw =
+            Number(current.totalPurchasesRaw) ||
+            Number(String(current.totalPurchases || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
+            0;
+          const currentOutRaw =
+            Number(current.outstandingRaw) ||
+            Number(String(current.outstanding || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
+            0;
+
+          const poTotalRaw = Number(poData.numericTotal) || 0;
+          const balanceDueRaw = Number(billData.numericBalanceDue) || 0;
+
+          const newTotalRaw = currentTotalRaw + poTotalRaw;
+          const newOutRaw = currentOutRaw + balanceDueRaw;
+
+          const itemsSummary = (poData.items || [])
+            .map((it) => `${it.name} (${it.orderedQty})`)
+            .join(', ');
+
+          const newRecentOrder = {
+            id: poId,
+            date: poData.issueDate,
+            items: itemsSummary || 'Purchase Order Items',
+            amount: poData.totalAmount,
+            status: poData.status,
+          };
+
+          const existingRecent = Array.isArray(current.recentOrders) ? current.recentOrders : [];
+
+          await updateDoc(supRef, {
+            lastPurchase: poData.issueDate,
+            totalPurchasesRaw: newTotalRaw,
+            totalPurchases: `Rs. ${newTotalRaw.toLocaleString()}`,
+            outstandingRaw: newOutRaw,
+            outstanding: `Rs. ${newOutRaw.toLocaleString()}`,
+            recentOrders: [newRecentOrder, ...existingRecent].slice(0, 15),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (supErr) {
+        console.warn('PO & Bill saved, but could not update supplier summary totals:', supErr);
+      }
+    }
+
+    return { po: poPayload, bill: billPayload };
+  } catch (error) {
+    console.error('Error creating purchase order and supplier bill:', error);
+    throw error;
+  }
+};
+
+/**
  * Subscribes to real-time supplier bills for the supplier portal ledger
  */
 export const subscribeToSupplierBills = (onUpdate, onError) => {

@@ -4,7 +4,6 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import RateCardTable from '../components/RateCardTable';
 import AddRateModal from '../components/AddRateModal';
 import EditRateModal from '../components/EditRateModal';
-import { initialRateCardData } from '../data/mockRateCardData';
 import {
   subscribeToRateCards,
   addRateCard,
@@ -13,7 +12,7 @@ import {
 } from '../../../services/rateCardService';
 
 export const RateCardPage = () => {
-  const [rates, setRates] = useState(initialRateCardData);
+  const [rates, setRates] = useState([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,16 +22,12 @@ export const RateCardPage = () => {
     setLoading(true);
     const unsubscribe = subscribeToRateCards(
       (liveRates) => {
-        if (liveRates && liveRates.length > 0) {
-          setRates(liveRates);
-        } else {
-          setRates(initialRateCardData);
-        }
+        setRates(liveRates || []);
         setLoading(false);
       },
       (error) => {
         console.error('Error listening to rate cards:', error);
-        setRates(initialRateCardData);
+        setRates([]);
         setLoading(false);
       }
     );

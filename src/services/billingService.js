@@ -22,10 +22,11 @@ const INVENTORY_COLLECTION = 'inventory';
  * Calculates the next sequential invoice number based on existing records
  */
 export const generateNextInvoiceNumber = (invoices = []) => {
-  let maxNum = 846;
+  const year = new Date().getFullYear();
+  let maxNum = 0;
   invoices.forEach((inv) => {
     const invId = inv.invoiceNumber || inv.id || '';
-    const match = invId.match(/INV-2026-(\d+)/i);
+    const match = invId.match(/INV-\d{4}-(\d+)/i);
     if (match) {
       const num = parseInt(match[1], 10);
       if (!isNaN(num) && num > maxNum) {
@@ -33,7 +34,7 @@ export const generateNextInvoiceNumber = (invoices = []) => {
       }
     }
   });
-  return `INV-2026-${String(maxNum + 1).padStart(4, '0')}`;
+  return `INV-${year}-${String(maxNum + 1).padStart(4, '0')}`;
 };
 
 /**
@@ -125,6 +126,35 @@ export const createInvoice = async (invoiceData) => {
     // If a customer is linked, record this purchase on their customer profile
     if (!isDraft && invoiceData.customerId) {
       await recordCustomerPurchase(invoiceData.customerId, invoicePayload);
+    }
+
+    // Mark any linked orders and print jobs as invoiced so they don't appear unbilled again
+    if (!isDraft) {
+      if (Array.isArray(invoiceData.linkedOrderIds) && invoiceData.linkedOrderIds.length > 0) {
+        await Promise.all(
+          invoiceData.linkedOrderIds.map((orderId) =>
+            updateDoc(doc(db, 'orders', orderId), {
+              invoiced: true,
+              paymentStatus: 'Paid',
+              invoiceNumber: invoiceId,
+              updatedAt: serverTimestamp(),
+            }).catch((err) => console.warn(`Could not mark order ${orderId} invoiced:`, err))
+          )
+        );
+      }
+
+      if (Array.isArray(invoiceData.linkedPrintJobIds) && invoiceData.linkedPrintJobIds.length > 0) {
+        await Promise.all(
+          invoiceData.linkedPrintJobIds.map((jobId) =>
+            updateDoc(doc(db, 'print_jobs', jobId), {
+              invoiced: true,
+              paymentStatus: 'Paid',
+              invoiceNumber: invoiceId,
+              updatedAt: serverTimestamp(),
+            }).catch((err) => console.warn(`Could not mark print job ${jobId} invoiced:`, err))
+          )
+        );
+      }
     }
 
     return { id: invoiceId, ...invoicePayload };

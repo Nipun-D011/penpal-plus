@@ -31,24 +31,32 @@ export const RecentOrdersTable = ({ orders }) => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100/80">
-            {orders.map((order) => (
-              <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
-                <td className="py-3 font-medium text-slate-900">
-                  {order.id}
-                </td>
-                <td className="py-3 text-slate-700">
-                  {order.customer}
-                </td>
-                <td className="py-3">
-                  <Badge variant={order.statusVariant}>
-                    {order.status}
-                  </Badge>
-                </td>
-                <td className="py-3 text-right font-medium text-slate-900">
-                  {order.amount}
+            {orders.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="py-8 text-center text-slate-400">
+                  No orders recorded yet.
                 </td>
               </tr>
-            ))}
+            ) : (
+              orders.map((order) => (
+                <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 font-medium text-slate-900">
+                    {order.id}
+                  </td>
+                  <td className="py-3 text-slate-700">
+                    {order.customer}
+                  </td>
+                  <td className="py-3">
+                    <Badge variant={order.statusVariant}>
+                      {order.status}
+                    </Badge>
+                  </td>
+                  <td className="py-3 text-right font-medium text-slate-900">
+                    {order.amount}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

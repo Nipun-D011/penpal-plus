@@ -10,7 +10,6 @@ import EditItemModal from '../components/EditItemModal';
 import {
   mockInventoryCategories,
   mockStockStatuses,
-  mockInventoryItems,
 } from '../data/mockInventoryData';
 import {
   subscribeToInventory,
@@ -20,7 +19,7 @@ import {
 } from '../../../services/inventoryService';
 
 export const InventoryPage = () => {
-  const [items, setItems] = useState(mockInventoryItems);
+  const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All categories');
@@ -32,13 +31,12 @@ export const InventoryPage = () => {
   useEffect(() => {
     const unsubscribe = subscribeToInventory(
       (firestoreItems) => {
-        if (firestoreItems && firestoreItems.length > 0) {
-          setItems(firestoreItems);
-        }
+        setItems(firestoreItems || []);
         setIsLoading(false);
       },
       (error) => {
         console.error('Firestore subscription error:', error);
+        setItems([]);
         setIsLoading(false);
       }
     );

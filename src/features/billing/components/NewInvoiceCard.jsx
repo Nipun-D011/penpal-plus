@@ -1,22 +1,82 @@
-import React, { useState } from 'react';
-import { Plus, Trash2, ChevronDown, Check, Package, Sparkles } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Plus, Trash2, ChevronDown, Check, Package, Sparkles, Printer, ShoppingBag } from 'lucide-react';
 import { paymentMethods, quickServiceCatalog } from '../data/mockBillingData';
-import { mockCustomers } from '../../customers/data/mockCustomerData';
+
+const parseCurrencyValue = (val) => {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val || '0')
+    .replace(/rs\.?/gi, '')
+    .replace(/[^0-9.]/g, '');
+  return parseFloat(cleaned) || 0;
+};
 
 export const NewInvoiceCard = ({
   invoiceData,
   inventoryItems = [],
   customers = [],
+  orders = [],
+  printJobs = [],
+  isEditingDraft = false,
+  onCancelDraftEdit,
   isSubmitting = false,
   onUpdateInvoice,
   onSaveAndGenerate,
   onSaveAsDraft,
 }) => {
-  const customerList = customers && customers.length > 0 ? customers : mockCustomers;
+  const customerList = customers || [];
   const [showCatalogDropdown, setShowCatalogDropdown] = useState(false);
   const [catalogTab, setCatalogTab] = useState('inventory'); // 'inventory' | 'services'
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);
+
+  // Extract clean customer name for matching unbilled orders & print jobs
+  const cleanCustomerName = useMemo(() => {
+    return (invoiceData.customerName || '')
+      .split(' - ')[0]
+      .split(' · ')[0]
+      .trim()
+      .toLowerCase();
+  }, [invoiceData.customerName]);
+
+  // Filter registered customers dropdown as user types
+  const filteredCustomerList = useMemo(() => {
+    const q = (invoiceData.customerName || '').toLowerCase().trim();
+    if (!q) return customerList;
+    return customerList.filter(
+      (c) =>
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q) ||
+        `${c.name} - ${c.phone}`.toLowerCase() === q
+    );
+  }, [customerList, invoiceData.customerName]);
+
+  // Find unbilled orders for the selected/typed customer
+  const unbilledOrders = useMemo(() => {
+    if (!invoiceData.customerId && cleanCustomerName.length < 2) return [];
+    return (orders || []).filter((o) => {
+      if (o.invoiced) return false;
+      const matchesId = invoiceData.customerId && o.customerId && o.customerId === invoiceData.customerId;
+      const matchesName =
+        cleanCustomerName &&
+        o.customer &&
+        o.customer.toLowerCase().trim() === cleanCustomerName;
+      return matchesId || matchesName;
+    });
+  }, [orders, invoiceData.customerId, cleanCustomerName]);
+
+  // Find unbilled print jobs for the selected/typed customer
+  const unbilledPrintJobs = useMemo(() => {
+    if (!invoiceData.customerId && cleanCustomerName.length < 2) return [];
+    return (printJobs || []).filter((j) => {
+      if (j.invoiced) return false;
+      const matchesId = invoiceData.customerId && j.customerId && j.customerId === invoiceData.customerId;
+      const matchesName =
+        cleanCustomerName &&
+        j.customer &&
+        j.customer.toLowerCase().trim() === cleanCustomerName;
+      return matchesId || matchesName;
+    });
+  }, [printJobs, invoiceData.customerId, cleanCustomerName]);
 
   // Update item field
   const handleItemChange = (index, field, value) => {
@@ -54,7 +114,9 @@ export const NewInvoiceCard = ({
 
   // Add line item from live inventory (auto-captures inventoryId & rate)
   const handleAddInventoryItem = (invItem) => {
-    const rawPrice = String(invItem.unitPrice || '0').replace(/[^0-9.]/g, '');
+    const rawPrice = String(invItem.unitPrice || '0')
+      .replace(/rs\.?/gi, '')
+      .replace(/[^0-9.]/g, '');
     const rate = parseFloat(rawPrice) || 0;
 
     const newItem = {
@@ -107,6 +169,77 @@ export const NewInvoiceCard = ({
     setShowCatalogDropdown(false);
   };
 
+  // Helper to append new items cleanly (replaces initial blank row if empty)
+  const appendLineItems = (newItems, extraUpdates = {}) => {
+    const isSingleBlankRow =
+      invoiceData.items.length === 1 &&
+      (!invoiceData.items[0].description || invoiceData.items[0].description.trim() === '') &&
+      (!invoiceData.items[0].rate || invoiceData.items[0].rate === 0);
+
+    const updatedItems = isSingleBlankRow ? [...newItems] : [...invoiceData.items, ...newItems];
+    recalculateTotals(updatedItems, invoiceData.discount, extraUpdates);
+  };
+
+  // Add an unbilled Customer Order to this invoice
+  const handleAddUnbilledOrder = (order) => {
+    const existingIds = invoiceData.linkedOrderIds || [];
+    if (existingIds.includes(order.id)) return;
+
+    let orderLines = [];
+    if (Array.isArray(order.items) && order.items.length > 0) {
+      orderLines = order.items.map((it, idx) => {
+        const rate = parseCurrencyValue(it.unitPrice);
+        const qty = Number(it.qty) || 1;
+        const amount = parseCurrencyValue(it.total) || qty * rate;
+        return {
+          id: `ord-${order.id}-${idx}-${Date.now()}`,
+          inventoryId: it.inventoryId || undefined,
+          sourceOrderId: order.id,
+          description: `${it.name} (${order.id})`,
+          qty,
+          rate,
+          amount,
+        };
+      });
+    } else {
+      const totalVal = parseCurrencyValue(order.numericAmount ?? order.amount);
+      orderLines = [
+        {
+          id: `ord-${order.id}-${Date.now()}`,
+          sourceOrderId: order.id,
+          description: `Order ${order.id}: ${order.itemsSummary || order.itemsCount || 'Customer Order'}`,
+          qty: 1,
+          rate: totalVal,
+          amount: totalVal,
+        },
+      ];
+    }
+
+    appendLineItems(orderLines, {
+      linkedOrderIds: [...existingIds, order.id],
+    });
+  };
+
+  // Add an unbilled Print Job to this invoice
+  const handleAddUnbilledPrintJob = (job) => {
+    const existingIds = invoiceData.linkedPrintJobIds || [];
+    if (existingIds.includes(job.id)) return;
+
+    const jobAmt = parseCurrencyValue(job.amount);
+    const jobLine = {
+      id: `job-${job.id}-${Date.now()}`,
+      sourcePrintJobId: job.id,
+      description: `Print Job ${job.id}: ${job.title}`,
+      qty: 1,
+      rate: jobAmt,
+      amount: jobAmt,
+    };
+
+    appendLineItems([jobLine], {
+      linkedPrintJobIds: [...existingIds, job.id],
+    });
+  };
+
   // Remove a line item
   const handleRemoveItem = (index) => {
     if (invoiceData.items.length <= 1) {
@@ -120,15 +253,27 @@ export const NewInvoiceCard = ({
           amount: 0,
         },
       ];
-      recalculateTotals(clearedItems, invoiceData.discount);
+      recalculateTotals(clearedItems, invoiceData.discount, {
+        linkedOrderIds: [],
+        linkedPrintJobIds: [],
+      });
       return;
     }
     const updatedItems = invoiceData.items.filter((_, idx) => idx !== index);
-    recalculateTotals(updatedItems, invoiceData.discount);
+    const remainingOrderIds = Array.from(
+      new Set(updatedItems.map((it) => it.sourceOrderId).filter(Boolean))
+    );
+    const remainingJobIds = Array.from(
+      new Set(updatedItems.map((it) => it.sourcePrintJobId).filter(Boolean))
+    );
+    recalculateTotals(updatedItems, invoiceData.discount, {
+      linkedOrderIds: remainingOrderIds,
+      linkedPrintJobIds: remainingJobIds,
+    });
   };
 
   // Recalculate subtotal and total
-  const recalculateTotals = (items, discountValue) => {
+  const recalculateTotals = (items, discountValue, extraUpdates = {}) => {
     const subtotal = items.reduce(
       (sum, item) => sum + (parseFloat(item.amount) || 0),
       0
@@ -138,6 +283,7 @@ export const NewInvoiceCard = ({
 
     onUpdateInvoice({
       ...invoiceData,
+      ...extraUpdates,
       items,
       subtotal,
       discount,
@@ -178,12 +324,30 @@ export const NewInvoiceCard = ({
       <div>
         {/* Card Header */}
         <div className="flex items-center justify-between pb-6 border-b border-slate-100">
-          <h2 className="text-lg md:text-[19px] font-bold text-slate-900 tracking-tight">
-            New invoice
-          </h2>
-          <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase font-mono">
-            {invoiceData.invoiceNumber || 'INV-2026-0847'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg md:text-[19px] font-bold text-slate-900 tracking-tight">
+              {isEditingDraft ? 'Edit draft invoice' : 'New invoice'}
+            </h2>
+            {isEditingDraft && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                Draft
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {isEditingDraft && onCancelDraftEdit && (
+              <button
+                type="button"
+                onClick={onCancelDraftEdit}
+                className="text-xs font-medium text-slate-500 hover:text-slate-800 underline"
+              >
+                New blank invoice
+              </button>
+            )}
+            <span className="text-xs font-semibold text-slate-400 tracking-wider uppercase font-mono">
+              {invoiceData.invoiceNumber || 'INV-2026-0001'}
+            </span>
+          </div>
         </div>
 
         {/* Form Fields: Customer & Payment Method */}
@@ -217,24 +381,30 @@ export const NewInvoiceCard = ({
             {showCustomerDropdown && (
               <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-56 overflow-y-auto py-1">
                 <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  Select existing customer
+                  Select existing customer ({filteredCustomerList.length})
                 </div>
-                {customerList.map((cust) => (
-                  <button
-                    key={cust.id}
-                    type="button"
-                    onClick={() => handleSelectCustomer(cust)}
-                    className="w-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-900">{cust.name}</span>
-                      <span className="text-slate-400 text-[11px] ml-2">({cust.phone})</span>
-                    </div>
-                    {invoiceData.customerName?.includes(cust.name) && (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    )}
-                  </button>
-                ))}
+                {filteredCustomerList.length === 0 ? (
+                  <div className="px-3 py-2.5 text-xs text-slate-400">
+                    No matching registered customer — continue typing for walk-in billing.
+                  </div>
+                ) : (
+                  filteredCustomerList.map((cust) => (
+                    <button
+                      key={cust.id}
+                      type="button"
+                      onClick={() => handleSelectCustomer(cust)}
+                      className="w-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
+                    >
+                      <div>
+                        <span className="font-semibold text-slate-900">{cust.name}</span>
+                        <span className="text-slate-400 text-[11px] ml-2">({cust.phone})</span>
+                      </div>
+                      {invoiceData.customerName?.includes(cust.name) && (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      )}
+                    </button>
+                  ))
+                )}
                 <div
                   className="px-3 py-1.5 text-[11px] text-center text-slate-400 hover:text-slate-600 cursor-pointer border-t border-slate-100 bg-slate-50/50"
                   onClick={() => setShowCustomerDropdown(false)}
@@ -270,6 +440,128 @@ export const NewInvoiceCard = ({
             </div>
           </div>
         </div>
+
+        {/* Unbilled Orders & Print Jobs Panel for Selected Customer */}
+        {(unbilledOrders.length > 0 || unbilledPrintJobs.length > 0) && (
+          <div className="mb-6 rounded-xl border border-amber-200/90 bg-amber-50/50 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
+                Unbilled Orders &amp; Print Jobs ({unbilledOrders.length + unbilledPrintJobs.length})
+              </span>
+              <span className="text-[11px] text-amber-700">
+                Click to pull into invoice, or add manual items below
+              </span>
+            </div>
+
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {unbilledOrders.map((ord) => {
+                const isAdded = (invoiceData.linkedOrderIds || []).includes(ord.id);
+                return (
+                  <div
+                    key={ord.id}
+                    className="flex items-center justify-between gap-3 bg-white border border-amber-200/70 rounded-lg px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900">{ord.id}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                            Order · {ord.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {ord.itemsSummary || ord.itemsCount}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 flex-shrink-0">
+                      <span className="font-bold text-slate-900">{ord.amount}</span>
+                      <button
+                        type="button"
+                        disabled={isAdded}
+                        onClick={() => handleAddUnbilledOrder(ord)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                          isAdded
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                            : 'bg-[#131d33] hover:bg-[#1f2d4d] text-white'
+                        }`}
+                      >
+                        {isAdded ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3 h-3" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {unbilledPrintJobs.map((job) => {
+                const isAdded = (invoiceData.linkedPrintJobIds || []).includes(job.id);
+                return (
+                  <div
+                    key={job.id}
+                    className="flex items-center justify-between gap-3 bg-white border border-amber-200/70 rounded-lg px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <Printer className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900">{job.id}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold capitalize">
+                            Print Job · {job.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {job.title}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 flex-shrink-0">
+                      <span className="font-bold text-slate-900">{job.amount}</span>
+                      <button
+                        type="button"
+                        disabled={isAdded}
+                        onClick={() => handleAddUnbilledPrintJob(job)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                          isAdded
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                            : 'bg-[#131d33] hover:bg-[#1f2d4d] text-white'
+                        }`}
+                      >
+                        {isAdded ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3 h-3" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Line Items Table */}
         <div className="mt-8 mb-4">
