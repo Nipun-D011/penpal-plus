@@ -7,7 +7,7 @@ import GoogleSignInButton from './GoogleSignInButton';
 export const LoginForm = ({ onSubmit, onGoogleSignIn, onForgotPassword, onRegister }) => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -129,7 +129,7 @@ export const LoginForm = ({ onSubmit, onGoogleSignIn, onForgotPassword, onRegist
           />
           <button
             type="button"
-            onClick={onForgotPassword || (() => alert('Navigate to Forgot Password'))}
+            onClick={() => onForgotPassword && onForgotPassword(identifier)}
             className="text-xs font-semibold text-[#1e3a8a] hover:text-[#172554] transition-colors focus:outline-none focus:underline"
           >
             Forgot password?

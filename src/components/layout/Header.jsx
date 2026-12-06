@@ -32,6 +32,16 @@ export const Header = ({
     navigate('/login');
   };
 
+  const userInitials = user?.name
+    ? user.name
+        .trim()
+        .split(/\s+/)
+        .map((part) => part[0])
+        .join('')
+        .toUpperCase()
+        .substring(0, 2)
+    : 'AP';
+
   return (
     <header className="bg-[#f8fafc] border-b border-slate-200/70 py-4 px-6 lg:px-8 flex flex-col md:flex-row md:items-center justify-between gap-4 flex-shrink-0 z-30">
       {/* Title & Brand Logo */}
@@ -97,7 +107,7 @@ export const Header = ({
               className="w-8 h-8 rounded-full bg-[#131d33] text-white flex items-center justify-center font-semibold text-xs shadow-sm flex-shrink-0 hover:ring-2 hover:ring-[#131d33]/30 transition-all focus:outline-none"
               aria-label="User menu"
             >
-              AP
+              {userInitials}
             </button>
 
             {/* Profile Dropdown Menu */}

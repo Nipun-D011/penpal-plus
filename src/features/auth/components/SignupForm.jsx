@@ -3,6 +3,7 @@ import { Tag, User, UserCheck, Truck, ChevronDown } from 'lucide-react';
 import Input from '../../../components/common/Input';
 import Button from '../../../components/common/Button';
 import Checkbox from '../../../components/common/Checkbox';
+import TermsOfServiceModal from './TermsOfServiceModal';
 
 const SUPPLY_CATEGORIES = [
   'Paper & Board',
@@ -55,7 +56,9 @@ export const SignupForm = ({ onSubmit, onLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [hasReadTerms, setHasReadTerms] = useState(false);
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -659,10 +662,30 @@ export const SignupForm = ({ onSubmit, onLogin }) => {
         <div className="pt-1 text-left">
           <Checkbox
             id="agreeTerms"
-            label="I agree to the Terms of Service & Privacy Policy"
+            label={
+              <>
+                I agree to the{' '}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsTermsModalOpen(true);
+                  }}
+                  className="font-semibold text-[#1e3a8a] hover:underline focus:outline-none"
+                >
+                  Terms of Service & Privacy Policy
+                </button>
+              </>
+            }
             checked={agreeTerms}
             onChange={(e) => {
-              setAgreeTerms(e.target.checked);
+              const wantsChecked = e.target.checked;
+              if (wantsChecked && !hasReadTerms) {
+                setIsTermsModalOpen(true);
+                return;
+              }
+              setAgreeTerms(wantsChecked);
               if (errors.agreeTerms) setErrors({ ...errors, agreeTerms: null });
             }}
           />
@@ -683,6 +706,19 @@ export const SignupForm = ({ onSubmit, onLogin }) => {
           </Button>
         </div>
       </form>
+
+      {/* Terms of Service & Privacy Policy Modal */}
+      <TermsOfServiceModal
+        isOpen={isTermsModalOpen}
+        alreadyRead={hasReadTerms}
+        onClose={() => setIsTermsModalOpen(false)}
+        onAccept={() => {
+          setHasReadTerms(true);
+          setAgreeTerms(true);
+          setIsTermsModalOpen(false);
+          if (errors.agreeTerms) setErrors({ ...errors, agreeTerms: null });
+        }}
+      />
 
       {/* Already have an account */}
       <div className="mt-6 text-center">
