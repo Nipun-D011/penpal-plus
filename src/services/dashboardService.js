@@ -105,39 +105,107 @@ export const calculateDashboardMetrics = ({
     reorderAt: item.reorderLevel,
   }));
 
-  // 8. Weekly Sales Overview (live totals per weekday Mon-Sun)
+  // 8. Sales Overview (live totals for Week, Month, and Year views)
+  const now = new Date();
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const orderedDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const todayDayName = dayNames[new Date().getDay()];
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const parseInvoiceAmount = (inv) =>
+    Number(inv.numericAmount) ||
+    Number(inv.totalDue) ||
+    Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
+    0;
+
+  const parseInvoiceDate = (inv) => {
+    if (inv.createdAt?.toDate) return inv.createdAt.toDate();
+    if (inv.createdAt?.seconds) return new Date(inv.createdAt.seconds * 1000);
+    if (inv.fullDate) {
+      const parsed = new Date(inv.fullDate.split('·')[0].trim());
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return now;
+  };
+
+  // Current week range (Monday 00:00 to Sunday 23:59)
+  const diffToMonday = (now.getDay() + 6) % 7;
+  const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+  const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6, 23, 59, 59, 999);
+  const todayDayName = dayNames[now.getDay()];
+
   const salesByDay = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
 
-  finalizedInvoices.forEach((inv) => {
-    const amt =
-      Number(inv.numericAmount) ||
-      Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
-      0;
+  // Current month weeks (Wk 1 .. Wk 4/5)
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const currentMonthShort = monthNames[currentMonth];
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const weekBucketsCount = daysInMonth > 28 ? 5 : 4;
+  const currentWeekOfMonth = Math.min(Math.ceil(now.getDate() / 7), weekBucketsCount);
+  const salesByMonthWeek = Array.from({ length: weekBucketsCount }, (_, idx) => {
+    const startDay = idx * 7 + 1;
+    const endDay = Math.min((idx + 1) * 7, daysInMonth);
+    return {
+      day: `Wk ${idx + 1}`,
+      tooltipLabel: `Week ${idx + 1} (${startDay}–${endDay} ${currentMonthShort})`,
+      sales: 0,
+      isHighlight: idx + 1 === currentWeekOfMonth,
+    };
+  });
 
-    let d = null;
-    if (inv.createdAt?.toDate) {
-      d = inv.createdAt.toDate();
-    } else if (inv.createdAt?.seconds) {
-      d = new Date(inv.createdAt.seconds * 1000);
-    } else if (inv.fullDate) {
-      const parsed = new Date(inv.fullDate.split('·')[0].trim());
-      if (!Number.isNaN(parsed.getTime())) d = parsed;
+  // Current year months (Jan .. Dec)
+  const salesByMonth = monthNames.map((m, idx) => ({
+    day: m,
+    tooltipLabel: `${m} ${currentYear}`,
+    sales: 0,
+    isHighlight: idx === currentMonth,
+  }));
+
+  finalizedInvoices.forEach((inv) => {
+    const amt = parseInvoiceAmount(inv);
+    const d = parseInvoiceDate(inv);
+
+    // Week bucket (only invoices within the current Mon-Sun week)
+    if (d >= startOfWeek && d <= endOfWeek) {
+      const key = dayNames[d.getDay()];
+      if (salesByDay[key] !== undefined) {
+        salesByDay[key] += amt;
+      }
     }
-    const key = d ? dayNames[d.getDay()] : todayDayName;
-    if (salesByDay[key] !== undefined) {
-      salesByDay[key] += amt;
+
+    // Month bucket (current month & year)
+    if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
+      const weekIdx = Math.min(Math.ceil(d.getDate() / 7), weekBucketsCount) - 1;
+      if (salesByMonthWeek[weekIdx]) {
+        salesByMonthWeek[weekIdx].sales += amt;
+      }
+    }
+
+    // Year bucket (current year)
+    if (d.getFullYear() === currentYear) {
+      const mIdx = d.getMonth();
+      if (salesByMonth[mIdx]) {
+        salesByMonth[mIdx].sales += amt;
+      }
     }
   });
 
   const liveWeeklySales = orderedDays.map((day) => ({
     day,
+    tooltipLabel: day,
     sales: salesByDay[day],
     color: day === todayDayName ? '#e8a838' : '#131e36',
     isHighlight: day === todayDayName,
+  }));
+
+  const liveMonthlySales = salesByMonthWeek.map((entry) => ({
+    ...entry,
+    color: entry.isHighlight ? '#e8a838' : '#131e36',
+  }));
+
+  const liveYearlySales = salesByMonth.map((entry) => ({
+    ...entry,
+    color: entry.isHighlight ? '#e8a838' : '#131e36',
   }));
 
   return {
@@ -165,6 +233,11 @@ export const calculateDashboardMetrics = ({
       },
     },
     weeklySalesData: liveWeeklySales,
+    salesOverviewData: {
+      Week: liveWeeklySales,
+      Month: liveMonthlySales,
+      Year: liveYearlySales,
+    },
     printJobStatus: printJobStatuses,
     recentOrders,
     lowStockAlerts,

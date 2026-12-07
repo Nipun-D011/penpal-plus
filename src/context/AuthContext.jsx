@@ -7,6 +7,7 @@ import {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import {
   doc,
@@ -543,6 +544,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Firebase Password Reset Email
+  const resetPassword = async (email) => {
+    const cleanEmail = (email || '').trim();
+    if (!cleanEmail) {
+      const err = new Error('Please enter your email address.');
+      err.code = 'auth/missing-email';
+      throw err;
+    }
+    await sendPasswordResetEmail(auth, cleanEmail);
+  };
+
   // Firebase Sign Out
   const logout = async () => {
     try {
@@ -564,6 +576,7 @@ export const AuthProvider = ({ children }) => {
         login,
         signup,
         loginWithGoogle,
+        resetPassword,
         logout,
         getRoleHomeRoute,
         resolveUserRole,

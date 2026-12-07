@@ -1,12 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthHero from '../components/AuthHero';
 import LoginForm from '../components/LoginForm';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import { useAuth, getRoleHomeRoute } from '../../../context/AuthContext';
 
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const { login, loginWithGoogle, isAuthenticated, user, loading } = useAuth();
+  const { login, loginWithGoogle, resetPassword, isAuthenticated, user, loading } = useAuth();
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [forgotInitialEmail, setForgotInitialEmail] = useState('');
 
   // Redirect automatically if already authenticated
   useEffect(() => {
@@ -55,9 +58,21 @@ export const LoginPage = () => {
         <LoginForm
           onSubmit={handleLogin}
           onGoogleSignIn={handleGoogleSignIn}
+          onForgotPassword={(emailInput) => {
+            setForgotInitialEmail(emailInput || '');
+            setIsForgotOpen(true);
+          }}
           onRegister={() => navigate('/signup')}
         />
       </div>
+
+      {/* Password Reset Modal */}
+      <ForgotPasswordModal
+        isOpen={isForgotOpen}
+        initialEmail={forgotInitialEmail}
+        onClose={() => setIsForgotOpen(false)}
+        onResetPassword={resetPassword}
+      />
     </div>
   );
 };
