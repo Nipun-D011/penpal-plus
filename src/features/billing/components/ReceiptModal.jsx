@@ -1,15 +1,24 @@
 import { useRef } from 'react';
 import { X, Printer } from 'lucide-react';
 import BrandLogo from '../../../components/common/BrandLogo';
+import { useAuth } from '../../../context/AuthContext';
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
 export const ReceiptModal = ({ isOpen, onClose, invoice }) => {
   const receiptRef = useRef(null);
+  const { user } = useAuth();
 
   if (!isOpen || !invoice) return null;
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const billedByLabel =
+    invoice.billedBy ||
+    (user?.name ? `${user.name} (${user.role || 'Staff'})` : 'Pen Pal Plus Staff');
 
   const formatCurrency = (val) => {
     const num = parseFloat(val) || 0;
@@ -22,6 +31,198 @@ export const ReceiptModal = ({ isOpen, onClose, invoice }) => {
   const subtotal = invoice.subtotal || invoice.numericAmount || 0;
   const discount = invoice.discount || 0;
   const total = invoice.totalDue || invoice.total || invoice.numericAmount || (subtotal - discount);
+
+  const handlePrint = () => {
+    const invoiceNo = invoice.invoiceNumber || invoice.id || 'INV';
+    const dateStr =
+      invoice.fullDate ||
+      new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    const customerName = invoice.customerName || invoice.customer || 'General Customer';
+    const paymentMethod = invoice.paymentMethod || 'Cash';
+
+    const itemsRows =
+      invoice.items && invoice.items.length > 0
+        ? invoice.items
+            .map(
+              (item) => `
+              <tr>
+                <td>${escapeHtml(item.description || 'Custom Item')}</td>
+                <td class="num">${escapeHtml(item.qty)}</td>
+                <td class="num">${escapeHtml(parseFloat(item.rate || 0).toFixed(2))}</td>
+                <td class="num bold">${escapeHtml(
+                  formatCurrency(item.amount || (Number(item.qty) || 0) * (Number(item.rate) || 0))
+                )}</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="4" class="center muted">Standard service charges</td></tr>';
+
+    const html = `<!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Receipt ${escapeHtml(invoiceNo)} - Pen Pal Plus</title>
+          <style>
+            * { box-sizing: border-box; }
+            body {
+              font-family: 'Segoe UI', Arial, sans-serif;
+              color: #0f172a;
+              margin: 0;
+              padding: 24px;
+              background: #ffffff;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .receipt {
+              max-width: 480px;
+              margin: 0 auto;
+              border: 1px solid #e2e8f0;
+              border-radius: 12px;
+              padding: 28px;
+            }
+            .brand {
+              text-align: center;
+              padding-bottom: 16px;
+              border-bottom: 1px dashed #cbd5e1;
+            }
+            .logo-badge {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              width: 40px;
+              height: 40px;
+              border-radius: 8px;
+              background: #dfa84a;
+              color: #131d33;
+              font-family: Georgia, serif;
+              font-weight: 900;
+              font-size: 16px;
+              margin-bottom: 8px;
+            }
+            .brand h1 { margin: 0; font-size: 18px; color: #131d33; }
+            .brand .sub { font-size: 10px; font-weight: 700; color: #b87d2b; letter-spacing: 0.6px; margin-top: 2px; }
+            .brand p { margin: 4px 0 0; font-size: 11px; color: #64748b; }
+            .meta {
+              padding: 14px 0;
+              border-bottom: 1px dashed #cbd5e1;
+              font-size: 12px;
+            }
+            .meta-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+            .meta-row:last-child { margin-bottom: 0; }
+            .meta-label { color: #64748b; }
+            .meta-val { font-weight: 600; color: #0f172a; }
+            .mono { font-family: monospace; }
+            table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12px; }
+            th {
+              font-size: 10px;
+              text-transform: uppercase;
+              color: #64748b;
+              border-bottom: 1px solid #e2e8f0;
+              padding: 6px 4px;
+              text-align: left;
+            }
+            td { padding: 7px 4px; border-bottom: 1px solid #f1f5f9; }
+            .num { text-align: right; }
+            .bold { font-weight: 700; }
+            .center { text-align: center; }
+            .muted { color: #94a3b8; }
+            .totals {
+              padding: 12px 0;
+              border-top: 1px dashed #cbd5e1;
+              border-bottom: 1px dashed #cbd5e1;
+              font-size: 12px;
+            }
+            .total-row { display: flex; justify-content: space-between; margin-bottom: 6px; color: #475569; }
+            .total-grand {
+              display: flex;
+              justify-content: space-between;
+              font-size: 15px;
+              font-weight: 700;
+              color: #131d33;
+              padding-top: 8px;
+              margin-top: 6px;
+              border-top: 1px solid #e2e8f0;
+            }
+            .footer { text-align: center; padding-top: 14px; }
+            .footer strong { font-size: 12px; color: #0f172a; display: block; }
+            .footer span { font-size: 11px; color: #94a3b8; }
+            @page { size: A4 portrait; margin: 12mm; }
+          </style>
+        </head>
+        <body>
+          <div class="receipt">
+            <div class="brand">
+              <div class="logo-badge">PP</div>
+              <h1>Pen Pal Plus</h1>
+              <div class="sub">PEN PAL PLUS (PVT) LTD - BOOKSHOP &amp; PRESS</div>
+              <p>12 Kurunegala-Puttalam Rd, Kurunegala</p>
+              <p>Tel: 037 222 4471 &middot; 077 233 1190</p>
+            </div>
+
+            <div class="meta">
+              <div class="meta-row"><span class="meta-label">Invoice No:</span><span class="meta-val mono">${escapeHtml(invoiceNo)}</span></div>
+              <div class="meta-row"><span class="meta-label">Date:</span><span class="meta-val">${escapeHtml(dateStr)}</span></div>
+              <div class="meta-row"><span class="meta-label">Customer:</span><span class="meta-val">${escapeHtml(customerName)}</span></div>
+              <div class="meta-row"><span class="meta-label">Payment:</span><span class="meta-val">${escapeHtml(paymentMethod)}</span></div>
+              <div class="meta-row"><span class="meta-label">Billed by:</span><span class="meta-val">${escapeHtml(billedByLabel)}</span></div>
+            </div>
+
+            <table>
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Rate</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>${itemsRows}</tbody>
+            </table>
+
+            <div class="totals">
+              <div class="total-row"><span>Subtotal</span><span>Rs. ${escapeHtml(formatCurrency(subtotal))}</span></div>
+              ${
+                discount > 0
+                  ? `<div class="total-row" style="color:#059669;"><span>Discount</span><span>- Rs. ${escapeHtml(
+                      formatCurrency(discount)
+                    )}</span></div>`
+                  : ''
+              }
+              <div class="total-grand"><span>TOTAL DUE</span><span>Rs. ${escapeHtml(formatCurrency(total))}</span></div>
+            </div>
+
+            <div class="footer">
+              <strong>Thank you for your business!</strong>
+              <span>Please retain this receipt for order tracking &amp; job pickup.</span>
+            </div>
+          </div>
+        </body>
+      </html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 1000);
+    }, 150);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -94,7 +295,7 @@ export const ReceiptModal = ({ isOpen, onClose, invoice }) => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Billed by:</span>
-                <span className="text-slate-700">Aravinda Perera (Admin)</span>
+                <span className="text-slate-700">{billedByLabel}</span>
               </div>
             </div>
 

@@ -2,18 +2,17 @@ export const SupplierBillsLedger = ({
   bills = [],
   supplier,
 }) => {
+  const parseCurrency = (val) => {
+    const cleaned = String(val ?? '0')
+      .replace(/rs\.?/gi, '')
+      .replace(/[^0-9.]/g, '');
+    const parsed = parseFloat(cleaned);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
 
-  const totalBilled = bills.reduce((acc, b) => {
-    const raw = parseInt(b.amount.replace(/[^0-9]/g, ''), 10) || 0;
-    return acc + raw;
-  }, 0);
-
-  const totalPaid = bills.reduce((acc, b) => {
-    const raw = parseInt(b.amountPaid.replace(/[^0-9]/g, ''), 10) || 0;
-    return acc + raw;
-  }, 0);
-
-  const totalBalance = totalBilled - totalPaid;
+  const totalBilled = bills.reduce((acc, b) => acc + parseCurrency(b.amount), 0);
+  const totalPaid = bills.reduce((acc, b) => acc + parseCurrency(b.amountPaid), 0);
+  const totalBalance = Math.max(totalBilled - totalPaid, 0);
 
   const getStatusBadge = (status) => {
     switch (status?.toLowerCase()) {
@@ -101,43 +100,51 @@ export const SupplierBillsLedger = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {bills.map((bill) => (
-                <tr key={bill.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
-                    {bill.id}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-slate-600">
-                    {bill.poRef}
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-500">{bill.invoiceDate}</td>
-                  <td className="py-3.5 px-4 text-slate-700 font-medium">
-                    {bill.dueDate}
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-500">
-                    <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
-                      {bill.paymentTerms}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                    {bill.amount}
-                  </td>
-                  <td className="py-3.5 px-4 text-right font-mono text-emerald-700 font-semibold">
-                    {bill.amountPaid}
-                  </td>
-                  <td className="py-3.5 px-4 text-right font-mono font-bold text-amber-700">
-                    {bill.balanceDue}
-                  </td>
-                  <td className="py-3.5 px-4 text-center">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadge(
-                        bill.status
-                      )}`}
-                    >
-                      {bill.status}
-                    </span>
+              {bills.length > 0 ? (
+                bills.map((bill) => (
+                  <tr key={bill.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                      {bill.id}
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-slate-600">
+                      {bill.poRef || '—'}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-500">{bill.invoiceDate || '—'}</td>
+                    <td className="py-3.5 px-4 text-slate-700 font-medium">
+                      {bill.dueDate || '—'}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-500">
+                      <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                        {bill.paymentTerms || supplier?.paymentTerms || 'Credit 30 Days'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                      {bill.amount || 'Rs. 0'}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-emerald-700 font-semibold">
+                      {bill.amountPaid || 'Rs. 0'}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-amber-700">
+                      {bill.balanceDue || 'Rs. 0'}
+                    </td>
+                    <td className="py-3.5 px-4 text-center">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadge(
+                          bill.status
+                        )}`}
+                      >
+                        {bill.status || 'Pending'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                    No vendor bills recorded yet for this supplier.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

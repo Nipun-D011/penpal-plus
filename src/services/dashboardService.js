@@ -252,23 +252,62 @@ export const calculateReportsMetrics = ({
   orders = [],
   timeframe = 'monthly',
 }) => {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const currentDate = now.getDate();
+
+  const parseRecordDate = (record) => {
+    if (record?.createdAt?.toDate) return record.createdAt.toDate();
+    if (record?.createdAt?.seconds) return new Date(record.createdAt.seconds * 1000);
+    if (record?.fullDate) {
+      const parsed = new Date(String(record.fullDate).split('·')[0].trim());
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    if (record?.date && record.date !== 'Today') {
+      const parsed = new Date(record.date);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return now;
+  };
+
+  const getInvoiceAmount = (inv) =>
+    Number(inv.numericAmount) ||
+    Number(inv.totalDue) ||
+    Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
+    0;
+
+  const isInTimeframe = (record) => {
+    const d = parseRecordDate(record);
+    if (timeframe === 'daily') {
+      return (
+        record?.date === 'Today' ||
+        (d.getFullYear() === currentYear &&
+          d.getMonth() === currentMonth &&
+          d.getDate() === currentDate)
+      );
+    }
+    if (timeframe === 'monthly') {
+      return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+    }
+    // yearly
+    return d.getFullYear() === currentYear;
+  };
+
   // Exclude unpaid drafts from financial reports
-  const finalizedInvoices = invoices.filter(
+  const allFinalizedInvoices = invoices.filter(
     (inv) =>
       !inv.isDraft &&
       (inv.status || '').toLowerCase() !== 'draft' &&
       (inv.status || '').toLowerCase() !== 'pending'
   );
 
-  // Total Revenue from finalized invoices
-  const totalRev = finalizedInvoices.reduce((sum, inv) => {
-    const amt =
-      Number(inv.numericAmount) ||
-      Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
-      0;
-    return sum + amt;
-  }, 0);
+  // Scope invoices & orders to the selected timeframe (Daily / Monthly / Yearly)
+  const finalizedInvoices = allFinalizedInvoices.filter(isInTimeframe);
+  const scopedOrders = orders.filter(isInTimeframe);
+
+  // Total Revenue from finalized invoices in selected timeframe
+  const totalRev = finalizedInvoices.reduce((sum, inv) => sum + getInvoiceAmount(inv), 0);
 
   // Split into Print Job Revenue and Retail Sales based on invoice line items
   let printRev = 0;
@@ -311,11 +350,7 @@ export const calculateReportsMetrics = ({
         categoryMap.set(catName, (categoryMap.get(catName) || 0) + itemAmt);
       });
     } else {
-      const invAmt =
-        Number(inv.numericAmount) ||
-        Number(inv.totalDue) ||
-        Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
-        0;
+      const invAmt = getInvoiceAmount(inv);
       retailRev += invAmt;
       if (invAmt > 0) {
         categoryMap.set('Retail Sales', (categoryMap.get('Retail Sales') || 0) + invAmt);
@@ -323,7 +358,7 @@ export const calculateReportsMetrics = ({
     }
   });
 
-  const ordersFulfilled = orders.filter(
+  const ordersFulfilled = scopedOrders.filter(
     (o) => (o.status || '').toLowerCase() === 'delivered'
   ).length;
 
@@ -333,44 +368,94 @@ export const calculateReportsMetrics = ({
     return `Rs. ${val.toLocaleString()}`;
   };
 
-  // Build 6-month revenue trend from live invoices
-  const now = new Date();
-  const trendMonths = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    trendMonths.push({
-      key: `${d.getFullYear()}-${d.getMonth()}`,
-      month: d.toLocaleDateString('en-GB', { month: 'short' }),
+  // Build timeframe-specific revenue trend from live finalized invoices
+  let revenueTrend = [];
+
+  if (timeframe === 'daily') {
+    const slots = [
+      { label: '08–10', startHour: 0, endHour: 10 },
+      { label: '10–12', startHour: 10, endHour: 12 },
+      { label: '12–14', startHour: 12, endHour: 14 },
+      { label: '14–16', startHour: 14, endHour: 16 },
+      { label: '16–18', startHour: 16, endHour: 18 },
+      { label: '18+', startHour: 18, endHour: 24 },
+    ];
+    const currentHour = now.getHours();
+    const bucketTotals = slots.map((s) => ({
+      month: s.label,
       amount: 0,
-      isCurrent: i === 0,
+      isCurrent: currentHour >= s.startHour && currentHour < s.endHour,
+    }));
+
+    finalizedInvoices.forEach((inv) => {
+      const d = parseRecordDate(inv);
+      const hr = d.getHours();
+      const idx = slots.findIndex((s) => hr >= s.startHour && hr < s.endHour);
+      const targetIdx = idx >= 0 ? idx : bucketTotals.length - 1;
+      bucketTotals[targetIdx].amount += getInvoiceAmount(inv);
     });
+
+    revenueTrend = bucketTotals.map((b) => ({
+      month: b.month,
+      amount: b.amount,
+      displayAmount: formatCurrency(b.amount),
+      isCurrent: b.isCurrent,
+    }));
+  } else if (timeframe === 'yearly') {
+    const trendYears = [];
+    for (let i = 5; i >= 0; i--) {
+      const yr = currentYear - i;
+      trendYears.push({
+        year: yr,
+        month: String(yr),
+        amount: 0,
+        isCurrent: i === 0,
+      });
+    }
+
+    allFinalizedInvoices.forEach((inv) => {
+      const d = parseRecordDate(inv);
+      const slot = trendYears.find((y) => y.year === d.getFullYear());
+      if (slot) {
+        slot.amount += getInvoiceAmount(inv);
+      }
+    });
+
+    revenueTrend = trendYears.map((y) => ({
+      month: y.month,
+      amount: y.amount,
+      displayAmount: formatCurrency(y.amount),
+      isCurrent: y.isCurrent,
+    }));
+  } else {
+    // Monthly: last 6 months trend
+    const trendMonths = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(currentYear, currentMonth - i, 1);
+      trendMonths.push({
+        key: `${d.getFullYear()}-${d.getMonth()}`,
+        month: d.toLocaleDateString('en-GB', { month: 'short' }),
+        amount: 0,
+        isCurrent: i === 0,
+      });
+    }
+
+    allFinalizedInvoices.forEach((inv) => {
+      const d = parseRecordDate(inv);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      const slot = trendMonths.find((m) => m.key === key);
+      if (slot) {
+        slot.amount += getInvoiceAmount(inv);
+      }
+    });
+
+    revenueTrend = trendMonths.map((m) => ({
+      month: m.month,
+      amount: m.amount,
+      displayAmount: formatCurrency(m.amount),
+      isCurrent: m.isCurrent,
+    }));
   }
-
-  finalizedInvoices.forEach((inv) => {
-    const amt =
-      Number(inv.numericAmount) ||
-      Number(inv.totalDue) ||
-      Number(String(inv.amount || '0').replace(/rs\.?/gi, '').replace(/[^0-9.]/g, '')) ||
-      0;
-    let d = now;
-    if (inv.createdAt?.toDate) {
-      d = inv.createdAt.toDate();
-    } else if (inv.createdAt?.seconds) {
-      d = new Date(inv.createdAt.seconds * 1000);
-    }
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
-    const slot = trendMonths.find((m) => m.key === key);
-    if (slot) {
-      slot.amount += amt;
-    }
-  });
-
-  const revenueTrend = trendMonths.map((m) => ({
-    month: m.month,
-    amount: m.amount,
-    displayAmount: formatCurrency(m.amount),
-    isCurrent: m.isCurrent,
-  }));
 
   // Build category percentages from live revenue
   const categoryColors = ['#131d33', '#dfa84a', '#3b82f6', '#f97316'];
@@ -399,11 +484,16 @@ export const calculateReportsMetrics = ({
   return {
     label:
       timeframe === 'daily'
-        ? 'Today'
+        ? now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
         : timeframe === 'yearly'
-        ? `${now.getFullYear()}`
+        ? `${currentYear}`
         : `${now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`,
-    trendTitle: 'Revenue trend – last 6 months',
+    trendTitle:
+      timeframe === 'daily'
+        ? "Today's hourly revenue"
+        : timeframe === 'yearly'
+        ? 'Revenue trend – last 6 years'
+        : 'Revenue trend – last 6 months',
     topItemsTitle: `Top selling items (${timeframe})`,
     metrics: [
       {
@@ -435,7 +525,7 @@ export const calculateReportsMetrics = ({
         id: 'orders-fulfilled',
         title: 'Orders fulfilled',
         value: String(ordersFulfilled),
-        change: `${orders.length} total orders`,
+        change: `${scopedOrders.length} order${scopedOrders.length === 1 ? '' : 's'} in period`,
         trend: 'up',
       },
     ],

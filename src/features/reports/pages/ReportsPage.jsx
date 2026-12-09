@@ -144,6 +144,8 @@ export const ReportsPage = () => {
         isOpen={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         currentPeriod={currentData.label}
+        timeframe={timeframe}
+        reportData={currentData}
       />
     </DashboardLayout>
   );
