@@ -15,9 +15,11 @@ import {
   subscribeToStaffMembers,
   createPrintJob,
   updatePrintJobStatus,
+  updatePrintJobAmount,
   deletePrintJob,
 } from '../../../services/printJobService';
 import { subscribeToCustomers } from '../../../services/customerService';
+import { subscribeToRateCards } from '../../../services/rateCardService';
 import { useAuth } from '../../../context/AuthContext';
 
 export const PrintJobsPage = () => {
@@ -28,6 +30,7 @@ export const PrintJobsPage = () => {
   const [jobs, setJobs] = useState([]);
   const [liveStaffNames, setLiveStaffNames] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [rateCards, setRateCards] = useState([]);
   const [selectedStaff, setSelectedStaff] = useState(() =>
     user?.role === 'Staff' && currentUserName ? currentUserName : 'All staff'
   );
@@ -78,10 +81,21 @@ export const PrintJobsPage = () => {
       }
     );
 
+    const unsubRates = subscribeToRateCards(
+      (liveRates) => {
+        setRateCards(liveRates || []);
+      },
+      (error) => {
+        console.error('Firestore rate cards subscription error:', error);
+        setRateCards([]);
+      }
+    );
+
     return () => {
       unsubJobs();
       unsubStaff();
       unsubCustomers();
+      unsubRates();
     };
   }, []);
 
@@ -169,6 +183,24 @@ export const PrintJobsPage = () => {
     }
   };
 
+  // Update amount from modal with Firestore synchronization
+  const handleUpdateJobAmount = async (jobId, formattedAmount) => {
+    setJobs((prevJobs) =>
+      prevJobs.map((job) =>
+        job.id === jobId ? { ...job, amount: formattedAmount } : job
+      )
+    );
+    setViewingJob((prev) =>
+      prev && prev.id === jobId ? { ...prev, amount: formattedAmount } : prev
+    );
+
+    try {
+      await updatePrintJobAmount(jobId, formattedAmount);
+    } catch (error) {
+      console.error('Failed to update job amount in Firestore:', error);
+    }
+  };
+
   // Delete job with Firestore synchronization
   const handleDeleteJob = async (jobId) => {
     setJobs((prev) => prev.filter((j) => j.id !== jobId));
@@ -242,6 +274,7 @@ export const PrintJobsPage = () => {
         jobTypeOptions={mockJobTypeOptions}
         columns={mockPrintJobColumns}
         customers={customers}
+        rateCards={rateCards}
       />
 
       {/* Job Details Modal */}
@@ -251,7 +284,9 @@ export const PrintJobsPage = () => {
         onClose={() => setViewingJob(null)}
         columns={mockPrintJobColumns}
         onUpdateStatus={handleUpdateJobStatus}
+        onUpdateAmount={handleUpdateJobAmount}
         onDelete={handleDeleteJob}
+        rateCards={rateCards}
       />
     </DashboardLayout>
   );

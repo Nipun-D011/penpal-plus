@@ -132,6 +132,23 @@ export const updatePrintJobStatus = async (jobId, newStatus) => {
 };
 
 /**
+ * Updates the amount of an existing print job in Firestore
+ */
+export const updatePrintJobAmount = async (jobId, formattedAmount) => {
+  try {
+    const jobRef = doc(db, PRINT_JOBS_COLLECTION, jobId);
+    await updateDoc(jobRef, {
+      amount: formattedAmount,
+      updatedAt: serverTimestamp(),
+    });
+    return { jobId, amount: formattedAmount };
+  } catch (error) {
+    console.error('Error updating print job amount:', error);
+    throw error;
+  }
+};
+
+/**
  * Deletes a print job from Firestore
  */
 export const deletePrintJob = async (jobId) => {
