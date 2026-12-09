@@ -43,7 +43,184 @@ const PODetailModalContent = ({ onClose, purchaseOrder, onUpdateStatus }) => {
   };
 
   const handlePrint = () => {
-    window.print();
+    const escapeHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const rowsHtml = (purchaseOrder.items || [])
+      .map(
+        (item) => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(item.name)}</strong><br/>
+            <span class="sku">SKU: ${escapeHtml(item.sku || '-')}</span>
+          </td>
+          <td class="num">${escapeHtml(item.orderedQty)}</td>
+          <td class="num">${escapeHtml(item.receivedQty ?? 0)}</td>
+          <td class="num">${escapeHtml(item.pendingQty ?? 0)}</td>
+          <td class="num">${escapeHtml(item.unitRate || '-')}</td>
+          <td class="num bold">${escapeHtml(item.subtotal || '-')}</td>
+        </tr>`
+      )
+      .join('');
+
+    const html = `<!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Purchase Order ${escapeHtml(purchaseOrder.id)} - Pen Pal Plus</title>
+          <style>
+            * { box-sizing: border-box; }
+            body {
+              font-family: 'Segoe UI', Arial, sans-serif;
+              color: #0f172a;
+              margin: 0;
+              padding: 24px;
+              background: #ffffff;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .header {
+              background: #131d33;
+              color: #ffffff;
+              padding: 20px 24px;
+              border-radius: 10px;
+              border-bottom: 4px solid #dfa84a;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 22px;
+            }
+            .header h1 { margin: 0; font-size: 20px; }
+            .header .sub { color: #dfa84a; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; margin-top: 4px; }
+            .header .addr { color: #cbd5e1; font-size: 11px; margin-top: 4px; }
+            .header .meta { text-align: right; font-size: 11px; color: #cbd5e1; line-height: 1.6; }
+            .header .meta strong { color: #ffffff; font-size: 14px; }
+            .info-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 16px;
+              margin-bottom: 22px;
+            }
+            .box {
+              background: #f8fafc;
+              border: 1px solid #e2e8f0;
+              border-radius: 8px;
+              padding: 12px 14px;
+              font-size: 12px;
+              line-height: 1.6;
+            }
+            .box-label { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+            th { background: #131d33; color: #ffffff; text-align: left; padding: 9px 10px; font-size: 11px; }
+            td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; color: #334155; vertical-align: top; }
+            .sku { font-size: 10px; color: #64748b; font-family: monospace; }
+            .num { text-align: right; }
+            .bold { font-weight: 700; color: #0f172a; }
+            tfoot td { background: #f8fafc; font-weight: 700; font-size: 13px; color: #0f172a; border-top: 2px solid #cbd5e1; }
+            .footer {
+              margin-top: 28px;
+              padding-top: 10px;
+              border-top: 1px solid #e2e8f0;
+              font-size: 10px;
+              color: #94a3b8;
+              display: flex;
+              justify-content: space-between;
+            }
+            @page { size: A4 portrait; margin: 12mm; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <h1>PEN PAL PLUS (PVT) LTD</h1>
+              <div class="sub">OFFICIAL PURCHASE ORDER</div>
+              <div class="addr">12 Kurunegala–Puttalam Rd, Kurunegala 60000</div>
+            </div>
+            <div class="meta">
+              <div><strong>${escapeHtml(purchaseOrder.id)}</strong></div>
+              <div>Status: ${escapeHtml(localStatus)}</div>
+              <div>Issued: ${escapeHtml(purchaseOrder.issueDate || '-')}</div>
+              <div>Due Delivery: ${escapeHtml(purchaseOrder.expectedDelivery || '-')}</div>
+            </div>
+          </div>
+
+          <div class="info-grid">
+            <div class="box">
+              <div class="box-label">Supplier / Vendor</div>
+              <div><strong>${escapeHtml(purchaseOrder.supplier || 'Registered Supplier')}</strong></div>
+              <div>Ref ID: ${escapeHtml(purchaseOrder.supplierId || '-')}</div>
+            </div>
+            <div class="box">
+              <div class="box-label">Authorized Buyer</div>
+              <div><strong>${escapeHtml(purchaseOrder.orderedBy || 'Aravinda Perera (Admin)')}</strong></div>
+              <div>Pen Pal Plus Procurement Department</div>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Item &amp; SKU</th>
+                <th class="num">Ordered</th>
+                <th class="num">Received</th>
+                <th class="num">Outstanding</th>
+                <th class="num">Unit Rate</th>
+                <th class="num">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="num">Total PO Value:</td>
+                <td class="num">${escapeHtml(purchaseOrder.totalAmount || 'Rs. 0')}</td>
+              </tr>
+            </tfoot>
+          </table>
+
+          ${
+            purchaseOrder.notes
+              ? `<div class="box" style="margin-top: 16px;"><div class="box-label">Notes</div><div>${escapeHtml(
+                  purchaseOrder.notes
+                )}</div></div>`
+              : ''
+          }
+
+          <div class="footer">
+            <span>Pen Pal Plus Smart Bookshop &amp; Printing Press Management System</span>
+            <span>Printed on ${escapeHtml(new Date().toLocaleDateString('en-GB'))}</span>
+          </div>
+        </body>
+      </html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 1000);
+    }, 150);
   };
 
   return (
@@ -255,6 +432,13 @@ const PODetailModalContent = ({ onClose, purchaseOrder, onUpdateStatus }) => {
                   <Send className="w-3.5 h-3.5" />
                   <span>Dispatch Remaining Balance</span>
                 </button>
+              )}
+
+              {(localStatus === 'Dispatched' || localStatus === 'In Transit') && (
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                  <Truck className="w-4 h-4 text-amber-600" />
+                  <span>Shipment dispatched — awaiting warehouse receipt confirmation at Pen Pal Plus.</span>
+                </div>
               )}
 
               {localStatus === 'Fulfilled' && (

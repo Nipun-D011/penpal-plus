@@ -4,7 +4,9 @@ import { Search, Eye } from 'lucide-react';
 export const SupplierPOTable = ({
   purchaseOrders = [],
   onSelectPO,
+  onViewDetails,
 }) => {
+  const handleSelectPO = onSelectPO || onViewDetails;
   const [filterStatus, setFilterStatus] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -35,9 +37,11 @@ export const SupplierPOTable = ({
       case 'fulfilled':
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'partially received':
+      case 'dispatched':
         return 'bg-amber-50 text-amber-700 border-amber-200';
       case 'in transit':
       case 'confirmed':
+      case 'processing':
         return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'ordered':
       default:
@@ -146,8 +150,8 @@ export const SupplierPOTable = ({
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => onSelectPO(po)}
-                        className="px-3 py-1 bg-[#131d33] hover:bg-[#1e2d4d] text-white rounded-md font-medium text-xs flex items-center gap-1 mx-auto transition-colors shadow-xs"
+                        onClick={() => handleSelectPO && handleSelectPO(po)}
+                        className="px-3 py-1 bg-[#131d33] hover:bg-[#1e2d4d] text-white rounded-md font-medium text-xs flex items-center gap-1 mx-auto transition-colors shadow-xs cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View / Dispatch</span>

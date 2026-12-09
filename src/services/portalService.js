@@ -19,6 +19,7 @@ const PRINT_JOBS_COLLECTION = 'print_jobs';
 const INVOICES_COLLECTION = 'invoices';
 const PURCHASE_ORDERS_COLLECTION = 'purchase_orders';
 const SUPPLIER_BILLS_COLLECTION = 'supplier_bills';
+const RESTOCK_QUOTATIONS_COLLECTION = 'restock_quotations';
 
 /**
  * Subscribes to real-time purchase orders for the supplier portal
@@ -179,5 +180,55 @@ export const subscribeToSupplierBills = (onUpdate, onError) => {
     console.error('Failed to subscribe to supplier bills:', error);
     if (onError) onError(error);
     return () => {};
+  }
+};
+
+/**
+ * Subscribes to supplier restock quotations in Cloud Firestore
+ */
+export const subscribeToRestockQuotations = (onUpdate, onError) => {
+  try {
+    const q = query(collection(db, RESTOCK_QUOTATIONS_COLLECTION));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        }));
+        onUpdate(list);
+      },
+      (error) => {
+        console.error('Error in restock quotations subscription:', error);
+        if (onError) onError(error);
+      }
+    );
+  } catch (error) {
+    console.error('Failed to subscribe to restock quotations:', error);
+    if (onError) onError(error);
+    return () => {};
+  }
+};
+
+/**
+ * Saves a supplier restock quotation for a low-stock inventory item
+ */
+export const createRestockQuotation = async (quotationData) => {
+  try {
+    const quoteId =
+      quotationData.id ||
+      `RQ-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const payload = {
+      ...quotationData,
+      id: quoteId,
+      status: 'Submitted',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, RESTOCK_QUOTATIONS_COLLECTION, quoteId), payload);
+    return payload;
+  } catch (error) {
+    console.error('Error saving restock quotation:', error);
+    throw error;
   }
 };

@@ -233,17 +233,39 @@ export const CustomerPortalPage = () => {
         step = 4;
       }
 
+      let jobCreatedDate = null;
+      if (j.createdAt?.toDate) {
+        jobCreatedDate = j.createdAt.toDate();
+      } else if (j.createdAt?.seconds) {
+        jobCreatedDate = new Date(j.createdAt.seconds * 1000);
+      }
+      const jobDateLabel = jobCreatedDate
+        ? jobCreatedDate.toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
+        : j.date || 'Today';
+      const jobTimeLabel = jobCreatedDate
+        ? jobCreatedDate.toLocaleString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : j.date || 'Recorded';
+
       combined.push({
         id: j.id,
         customerId: j.customerId || 'cust-1',
         customerName: j.customer,
         type: `Print Job (${j.jobType || 'Press'})`,
-        orderDate: 'Aug 2026',
+        orderDate: jobDateLabel,
         estimatedReady: j.timing || 'Ready Today',
         status: statusText,
         statusStep: step,
         totalAmount: j.amount || 'Rs. 0',
-        paymentStatus: 'Paid in Full',
+        paymentStatus: j.invoiced ? 'Paid in Full' : 'Pending Settlement',
         pickupLocation: 'Press Counter, Pen Pal Plus - Kurunegala',
         notes: `Assigned operator: ${j.staff || 'Senior Staff'} · ${j.jobType || 'Printing'}`,
         items: [
@@ -259,7 +281,7 @@ export const CustomerPortalPage = () => {
           {
             step: 1,
             title: 'Job Ticket Received',
-            time: '19 Aug, 08:30 AM',
+            time: jobTimeLabel,
             desc: 'Artwork & paper specs verified',
             completed: true,
           },
@@ -561,7 +583,9 @@ export const CustomerPortalPage = () => {
                     {activeCustomer.loyaltyTier}
                   </span>
                   <span className="text-xs text-slate-500">
-                    Member since {activeCustomer.memberSince}
+                    {activeCustomer.memberSince?.toLowerCase().startsWith('since')
+                      ? `Member ${activeCustomer.memberSince.toLowerCase()}`
+                      : `Member since ${activeCustomer.memberSince}`}
                   </span>
                 </div>
               </div>
@@ -615,6 +639,7 @@ export const CustomerPortalPage = () => {
         isOpen={receiptModalOpen}
         onClose={() => setReceiptModalOpen(false)}
         order={selectedReceiptOrder}
+        customer={activeCustomer}
       />
     </div>
   );

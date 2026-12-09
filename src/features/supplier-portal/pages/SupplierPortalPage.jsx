@@ -11,6 +11,8 @@ import {
   subscribeToPurchaseOrders,
   updatePurchaseOrderStatus,
   subscribeToSupplierBills,
+  subscribeToRestockQuotations,
+  createRestockQuotation,
 } from '../../../services/portalService';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -42,11 +44,12 @@ export const SupplierPortalPage = () => {
   const { user } = useAuth();
   const [suppliersList, setSuppliersList] = useState([]);
   const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'bills', 'alerts', 'profile'
-  const [selectedPO, setSelectedPO] = useState(null);
+  const [selectedPOId, setSelectedPOId] = useState(null);
   const [poModalOpen, setPOModalOpen] = useState(false);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [supplierBills, setSupplierBills] = useState([]);
   const [liveInventory, setLiveInventory] = useState([]);
+  const [restockQuotations, setRestockQuotations] = useState([]);
 
   // Synthesize supplier profile for authenticated user
   const currentAuthSupplier = useMemo(() => {
@@ -117,11 +120,16 @@ export const SupplierPortalPage = () => {
       setLiveInventory(items || []);
     });
 
+    const unsubQuotations = subscribeToRestockQuotations((quotes) => {
+      setRestockQuotations(quotes || []);
+    });
+
     return () => {
       unsubSuppliers();
       unsubPOs();
       unsubBills();
       unsubInventory();
+      unsubQuotations();
     };
   }, []);
 
@@ -211,53 +219,86 @@ export const SupplierPortalPage = () => {
         category: item.category || 'General',
         currentStock: Number(item.stock) || 0,
         reorderLevel: Number(item.reorderLevel) || 0,
+        unitPrice: item.unitPrice || 'Rs. 0',
         status: (Number(item.stock) || 0) === 0 ? 'Out of stock' : 'Low stock',
         suggestedQty: Math.max((Number(item.reorderLevel) || 10) * 2 - (Number(item.stock) || 0), 10),
         urgent: (Number(item.stock) || 0) <= Math.floor((Number(item.reorderLevel) || 10) / 2),
       }));
   }, [liveInventory]);
 
-  const openPOCount = supplierPOs.filter(
-    (po) => po.status === 'Issued' || po.status === 'Processing'
+  const openPOCount = supplierPOs.filter((po) =>
+    ['ordered', 'issued', 'processing', 'confirmed', 'partially received'].includes(
+      (po.status || '').toLowerCase()
+    )
   ).length;
 
-  const inTransitCount = supplierPOs.filter(
-    (po) => po.status === 'Dispatched'
+  const inTransitCount = supplierPOs.filter((po) =>
+    ['dispatched', 'in transit'].includes((po.status || '').toLowerCase())
   ).length;
+
+  const selectedPO = useMemo(
+    () => purchaseOrders.find((po) => po.id === selectedPOId) || null,
+    [purchaseOrders, selectedPOId]
+  );
 
   const handleOpenPODetails = (po) => {
-    setSelectedPO(po);
+    setSelectedPOId(po?.id || null);
     setPOModalOpen(true);
   };
 
   const handleUpdatePOStatus = async (poId, newStatus) => {
+    const targetPO = purchaseOrders.find((po) => po.id === poId);
+    const nowTime = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    const updatedTimeline = (targetPO?.timeline || []).map((stepItem, idx) => {
+      const next = { ...stepItem };
+      if (newStatus === 'Processing' && idx <= 1) {
+        next.completed = true;
+        if (idx === 1) {
+          next.current = true;
+          next.time = `Confirmed ${nowTime}`;
+        }
+      } else if (newStatus === 'Dispatched' && idx <= 2) {
+        next.completed = true;
+        if (idx === 2) {
+          next.current = true;
+          next.time = `Dispatched ${nowTime}`;
+        }
+      } else if (newStatus === 'Fulfilled') {
+        next.completed = true;
+        if (idx === 3) {
+          next.current = true;
+          next.time = `Received ${nowTime}`;
+        }
+      }
+      return next;
+    });
+
     try {
-      await updatePurchaseOrderStatus(poId, newStatus);
+      await updatePurchaseOrderStatus(
+        poId,
+        newStatus,
+        updatedTimeline.length > 0 ? updatedTimeline : undefined
+      );
     } catch (error) {
       console.error('Error updating purchase order status:', error);
     }
 
     // Update local state for immediate responsive feedback
     setPurchaseOrders((prev) =>
-      prev.map((po) => {
-        if (po.id === poId) {
-          const updatedTimeline = [...(po.timeline || [])];
-          if (newStatus === 'Processing' && updatedTimeline[1]) {
-            updatedTimeline[1].completed = true;
-            updatedTimeline[1].current = true;
-          } else if (newStatus === 'Dispatched' && updatedTimeline[2]) {
-            if (updatedTimeline[1]) updatedTimeline[1].completed = true;
-            updatedTimeline[2].completed = true;
-            updatedTimeline[2].current = true;
-          }
-          return {
-            ...po,
-            status: newStatus,
-            timeline: updatedTimeline,
-          };
-        }
-        return po;
-      })
+      prev.map((po) =>
+        po.id === poId
+          ? {
+              ...po,
+              status: newStatus,
+              timeline: updatedTimeline.length > 0 ? updatedTimeline : po.timeline,
+            }
+          : po
+      )
     );
   };
 
@@ -314,6 +355,7 @@ export const SupplierPortalPage = () => {
         {activeTab === 'orders' && (
           <SupplierPOTable
             purchaseOrders={supplierPOs}
+            onSelectPO={handleOpenPODetails}
             onViewDetails={handleOpenPODetails}
             onUpdateStatus={handleUpdatePOStatus}
           />
@@ -328,7 +370,12 @@ export const SupplierPortalPage = () => {
               </div>
             </div>
             <SupplierPOTable
-              purchaseOrders={supplierPOs.filter((po) => po.status === 'In Transit' || po.status === 'Confirmed')}
+              purchaseOrders={supplierPOs.filter((po) =>
+                ['dispatched', 'in transit', 'confirmed', 'processing'].includes(
+                  (po.status || '').toLowerCase()
+                )
+              )}
+              onSelectPO={handleOpenPODetails}
               onViewDetails={handleOpenPODetails}
               onUpdateStatus={handleUpdatePOStatus}
             />
@@ -345,8 +392,17 @@ export const SupplierPortalPage = () => {
         {activeTab === 'alerts' && (
           <SupplierReorderAlerts
             alerts={supplierAlerts}
-            onAction={(alert) => {
-              alert(`Ready to generate urgent replenishment PO for ${alert.itemTitle}`);
+            supplier={activeSupplier}
+            quotations={restockQuotations.filter(
+              (q) =>
+                q.supplierId === activeSupplier.id ||
+                (q.supplierName &&
+                  activeSupplier.name &&
+                  q.supplierName.toLowerCase() === activeSupplier.name.toLowerCase())
+            )}
+            onSubmitQuotation={async (quoteData) => {
+              const saved = await createRestockQuotation(quoteData);
+              setRestockQuotations((prev) => [saved, ...prev]);
             }}
           />
         )}

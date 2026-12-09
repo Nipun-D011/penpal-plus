@@ -2,12 +2,11 @@ import {
   collection,
   doc,
   getDocs,
-  addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
   query,
-  orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -40,8 +39,8 @@ export const subscribeToInventory = (onUpdate, onError) => {
       q,
       (snapshot) => {
         const items = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
           ...docSnap.data(),
+          id: docSnap.id,
         }));
         onUpdate(items);
       },
@@ -64,8 +63,8 @@ export const getInventoryItems = async () => {
   try {
     const snapshot = await getDocs(collection(db, INVENTORY_COLLECTION));
     return snapshot.docs.map((docSnap) => ({
-      id: docSnap.id,
       ...docSnap.data(),
+      id: docSnap.id,
     }));
   } catch (error) {
     console.error('Error fetching inventory:', error);
@@ -74,7 +73,7 @@ export const getInventoryItems = async () => {
 };
 
 /**
- * Adds a new item to Firestore
+ * Adds a new item to Firestore using its ID as the document ID
  */
 export const addInventoryItem = async (itemData) => {
   try {
@@ -83,16 +82,21 @@ export const addInventoryItem = async (itemData) => {
       itemData.reorderLevel
     );
 
-    const docRef = await addDoc(collection(db, INVENTORY_COLLECTION), {
+    const itemId = itemData.id || `inv-${Date.now()}`;
+    const docRef = doc(db, INVENTORY_COLLECTION, itemId);
+    const payload = {
       ...itemData,
+      id: itemId,
       status: itemData.status || status,
       statusVariant: itemData.statusVariant || statusVariant,
       initial: itemData.initial || itemData.title?.charAt(0).toUpperCase() || 'P',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
 
-    return { id: docRef.id, ...itemData, status, statusVariant };
+    await setDoc(docRef, payload);
+
+    return { ...payload, id: itemId };
   } catch (error) {
     console.error('Error adding inventory item:', error);
     throw error;
